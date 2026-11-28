@@ -1,0 +1,614 @@
+"""Genera el informe HTML (diseño «Línea de vida») a partir del modelo de la llamada."""
+import json
+from pathlib import Path
+
+
+def _js(obj):
+    return json.dumps(obj, ensure_ascii=False).replace("</", "<\\/")
+
+
+def _lib(nombre):
+    """pdf.js va embebido en el informe para leer los Visio sin conexión."""
+    ruta = Path(__file__).resolve().parent / "lib" / nombre
+    try:
+        return ruta.read_text(encoding="utf-8").replace("</script", "<\\/script")
+    except OSError:
+        return ""
+
+
+def generar(modelo, textos_prompts, link_original, region, visios=None):
+    """modelo: salida de modelo.construir(); textos_prompts: {"P9062": "texto del audio", ...};
+    visios: [{"archivo": "UFC_AR_INB_MSV_HOGAR.pdf", "b64": "..."}] para que se carguen solos."""
+    conv = modelo["llamada"]["conversation_id"]
+    link = link_original if str(link_original).startswith("http") else \
+        f"https://apps.{region}/directory/#/analytics/interactions/{conv}/admin"
+    return (PLANTILLA.replace("__TITULO__", conv[:8])
+            .replace("__TEXTOS__", _js(textos_prompts or {}))
+            .replace("__LINK__", _js(link))
+            .replace("__VISIOS_JSON__", _js(visios or []))
+            .replace("__DATA__", _js(modelo))
+            .replace("__PDFJS__", _lib("pdf.min.js"))
+            .replace("__PDFWORKER__", _lib("pdf.worker.min.js")))
+
+
+PLANTILLA = r"""<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Recorrido __TITULO__</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#f2f3f5;color:#1d2125;font-family:"Source Sans 3",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
+:focus-visible{outline:3px solid #2f6fd6;outline-offset:2px}
+.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%,40%{box-shadow:0 0 0 4px #ffd54a}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.flash{animation:none;outline:3px solid #ffd54a}}
+
+/* ---------- barra superior (común) ---------- */
+.barra{position:sticky;top:0;z-index:20;background:#fff;border-bottom:1px solid #dfe2e6;padding:10px 20px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+.barra .nom{font-weight:700;font-size:15px;margin-right:4px}
+.barra .nom small{display:block;font-weight:400;color:#6a7178;font-size:12px}
+.buscar{position:relative;flex:1;min-width:260px;max-width:520px}
+.buscar input{width:100%;height:38px;border:1px solid #cfd4da;border-radius:9px;padding:0 12px 0 36px;font:inherit;font-size:15px;background:#fbfcfd}
+.buscar svg{position:absolute;left:11px;top:11px;width:16px;height:16px;color:#7b838b}
+.resultados{position:absolute;top:44px;left:0;right:0;background:#fff;border:1px solid #cfd4da;border-radius:10px;max-height:60vh;overflow:auto;box-shadow:0 12px 28px rgba(20,30,40,.14);display:none}
+.resultados.ver{display:block}
+.resultados .cab{padding:8px 12px;font-size:13px;color:#6a7178;border-bottom:1px solid #eceef1}
+.resultados button{display:block;width:100%;text-align:left;border:0;background:#fff;padding:8px 12px;border-bottom:1px solid #f1f2f4;font-size:14px}
+.resultados button:hover,.resultados button:focus{background:#f3f6fb}
+.resultados .que{color:#6a7178;font-size:12px;display:block}
+.esta{margin-left:auto;border:0;background:#1f3a5f;color:#fff;font-weight:600;padding:9px 18px;border-radius:9px}
+.esta:hover{background:#163050}
+.aviso{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2125;color:#fff;padding:11px 18px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:50}
+.aviso.ver{opacity:1}
+
+/* piezas compartidas */
+.pr{display:inline-block;background:#e6ecf5;color:#28456b;border-radius:5px;padding:0 6px;font-size:.86em;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tts{color:#3a4a3f;font-style:italic}
+.sys{color:#5b6670}
+.det{width:100%;border-collapse:collapse;font-size:14px;margin:6px 0 2px}
+.det td{padding:5px 8px;border-top:1px solid rgba(0,0,0,.07);vertical-align:top;word-break:break-word}
+.det td:first-child{color:#5e666e;width:34%;overflow-wrap:anywhere}
+.d3 .it .det td{display:block;width:auto;border-top:0;padding:1px 0}
+.d3 .it .det tr{display:block;border-top:1px solid rgba(0,0,0,.07);padding:5px 0}
+.d3 .it .det td:first-child{font-size:12.5px}
+.tabla{width:100%;border-collapse:collapse;font-size:14px}
+.tabla th{text-align:left;font-weight:600;padding:8px 10px;border-bottom:2px solid rgba(0,0,0,.12);position:sticky;top:58px;background:inherit}
+.tabla td:first-child{white-space:nowrap}
+.tabla td{padding:7px 10px;border-bottom:1px solid rgba(0,0,0,.07);vertical-align:top;word-break:break-word}
+.tabla td.v{max-width:520px}
+.vacio{color:#6a7178;padding:14px 0}
+
+/* =========== 3. LÍNEA DE VIDA =========== */
+.d3{background:#eceff5;color:#232a36;font-family:"Nunito Sans",system-ui,sans-serif;min-height:100vh}
+.d3 .zona{max-width:1180px;margin:0 auto;padding:26px 22px 70px}
+.d3 .titulo{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px;margin-bottom:18px}
+.d3 .titulo h2{margin:0;font-size:26px;font-weight:700}
+.d3 .titulo span{color:#5c6577;font-size:15px}
+.d3 .tira{background:#fff;border-radius:16px;padding:18px 18px 14px}
+.d3 .pines{position:relative;height:var(--alto,44px);display:flex;gap:4px}
+.d3 .pines>div{position:relative;flex:var(--g) 1 0;min-width:64px}
+.d3 .pin{position:absolute;bottom:0;transform:translateX(-50%);border:0;background:#232a36;color:#fff;font-weight:700;font-size:13px;border-radius:7px 7px 7px 0;padding:3px 7px;white-space:nowrap}
+.d3 .pin.no{background:#b3402e}
+.d3 .pin:hover{background:#3d5a99}
+.d3 .seg{display:flex;gap:4px;height:58px}
+.d3 .seg button{flex:var(--g) 1 0;min-width:64px;border:0;background:var(--c);color:#fff;text-align:left;padding:8px 10px;border-radius:8px;overflow:hidden;opacity:.55}
+.d3 .seg button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--c)}
+.d3 .seg b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.d3 .seg small{font-size:12px;opacity:.9}
+.d3 .reglas{display:flex;justify-content:space-between;font-size:12px;color:#7b8496;margin-top:6px}
+.d3 .pest{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}
+.d3 .pest button{border:0;background:#dde2ec;color:#3a4357;padding:8px 16px;border-radius:99px;font-size:15px}
+.d3 .pest button[aria-selected=true]{background:#232a36;color:#fff}
+.d3 .panel{background:#fff;border-radius:16px;padding:20px 22px}
+.d3 .cabflujo{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;margin-bottom:16px}
+.d3 .cabflujo h3{margin:0;font-size:22px}
+.d3 .cabflujo span{color:#5c6577;font-size:14px}
+.d3 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.d3 .cols h4{margin:0 0 8px;font-size:15px;color:#5c6577;font-weight:600}
+.d3 .it{border:1px solid #e3e7ef;border-radius:10px;padding:9px 11px;margin-bottom:7px;cursor:pointer;font-size:14.5px;line-height:1.45}
+.d3 .it:hover{border-color:#b9c2d6}
+.d3 .it .h{font-size:12px;color:#7b8496;display:block}
+.d3 .it.k{border-color:#9fd2b8;background:#f0faf5}
+.d3 .it.k .val{font-size:20px;font-weight:700;color:#1b6b47}
+.d3 .it.no{border-color:#efb3a8;background:#fdf3f1}
+.d3 .it.sel{box-shadow:0 0 0 2px #3d5a99}
+.d3 .tabla th{background:#fff}
+.d3 .filtro{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px;font-size:14px;color:#5c6577}
+.d3 .filtro span{margin-right:4px}
+.d3 .filtro button{display:inline-flex;align-items:center;gap:6px;border:1px solid #d3d9e5;background:#fff;color:#232a36;padding:6px 11px;border-radius:99px;font-size:14px}
+.d3 .filtro button i{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.d3 .filtro button small{color:#7b8496;font-size:12px}
+.d3 .filtro button[aria-pressed=true]{background:#232a36;border-color:#232a36;color:#fff}
+.d3 .filtro button[aria-pressed=true] small{color:#c9cfdb}
+.d3 .filtro button:disabled{opacity:.4;cursor:default}
+.acciones .principal{background:#232a36;border-color:#232a36;color:#fff}
+.acciones .principal:hover{background:#3a4357}
+.v-vacio{padding:34px 20px;text-align:center}
+.v-vacio p{margin:0 0 14px}
+.v-btn{border:0;background:#232a36;color:#fff;padding:10px 18px;border-radius:10px;font-size:15px;margin-bottom:14px}
+.v-chip{border:1px solid #d3d9e5;background:#fff;border-radius:99px;padding:3px 10px;font-size:13px;margin:2px}
+.v-barra{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;margin-bottom:12px;font-size:14px}
+.v-grupo{display:inline-flex;gap:6px;align-items:center}
+.v-grupo button{border:1px solid #d3d9e5;background:#fff;border-radius:8px;padding:5px 11px;font-size:14px;min-width:34px}
+.v-grupo button:hover{border-color:#9aa6bf}
+.v-ley{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:#5c6577}
+.v-ley i{display:inline-block;width:16px;height:11px;border-radius:3px;margin-left:6px}
+.v-ley .l-paso{border:2px solid #1f9d63;background:rgba(31,157,99,.12)}.v-ley .l-eleg{border:2px solid #1f9d63;background:rgba(31,157,99,.45)}
+.v-ley .l-sono{border:2px dashed #1f9d63}.v-ley .l-no{border:2px solid #c0392b;background:rgba(192,57,43,.15)}
+.v-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
+.v-marco{height:72vh;overflow:auto;border:1px solid #e3e7ef;border-radius:12px;background:#f6f7fa;cursor:grab}
+.v-marco.mov{cursor:grabbing}
+.v-escala{position:relative}
+.v-lienzo{position:absolute;left:0;top:0;transform-origin:0 0}
+.v-lienzo img{position:absolute;display:block;background:#fff;outline:1px solid #dde2ea;user-select:none;-webkit-user-drag:none}
+.v-lienzo svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.v-cap{position:absolute;transform:translateY(-100%);font-size:calc(15px / var(--z));font-weight:700;color:#3d5a99;white-space:nowrap}
+.vh{position:absolute;border:calc(2.5px / var(--z)) solid #1f9d63;background:rgba(31,157,99,.10);border-radius:calc(6px / var(--z));cursor:pointer}
+.vh.sono{border-style:dashed;background:transparent;border-color:rgba(31,157,99,.75)}
+.vh.elegida{background:rgba(31,157,99,.30);border-width:calc(3.5px / var(--z))}
+.vh.no{border-color:#c0392b;background:rgba(192,57,43,.13)}
+.vh.act{box-shadow:0 0 0 calc(6px / var(--z)) rgba(255,205,60,.95)}
+.vh .num{position:absolute;right:100%;top:50%;transform:translate(calc(-5px / var(--z)),-50%);z-index:2;min-width:calc(24px / var(--z));height:calc(24px / var(--z));padding:0 calc(5px / var(--z));border-radius:99px;background:#1f9d63;color:#fff;font-size:calc(13px / var(--z));font-weight:700;display:grid;place-items:center;line-height:1}
+.vh.no .num{background:#c0392b}
+.vh .badge{position:absolute;left:0;bottom:100%;transform:translateY(calc(-7px / var(--z)));z-index:2;background:#14532d;color:#fff;font-size:calc(14px / var(--z));font-weight:700;padding:calc(4px / var(--z)) calc(9px / var(--z));border-radius:calc(8px / var(--z));white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.vh.no .badge{background:#9b2c22}
+.v-lado{max-height:72vh;overflow:auto;font-size:14px}
+.v-lado h4{margin:0 0 6px;font-size:15px}
+.v-lado ol,.v-lado ul{margin:0 0 16px;padding:0;list-style:none}
+.v-lado li button{display:block;width:100%;text-align:left;border:0;background:none;padding:6px 8px;border-radius:8px;line-height:1.35}
+.v-lado li button:hover{background:#eef1f7}
+.v-lado li.act button{background:#fff3c4}
+.v-lado li.no b{color:#c0392b}
+.d3 .nota{color:#5c6577;font-size:14px;line-height:1.6}
+
+@media (max-width:860px){
+ .d3 .cols{grid-template-columns:1fr}
+}
+
+.acciones{margin-left:auto;display:flex;gap:8px}
+.acciones button,.acciones a{border:1px solid #cfd4da;background:#fff;color:#1d2125;padding:8px 14px;border-radius:9px;font-size:14px;text-decoration:none}
+.acciones button:hover,.acciones a:hover{background:#f3f6fb}
+.pr+.tts{margin-left:2px}
+</style></head>
+<body>
+<div class="barra">
+  <div class="nom">Recorrido de la llamada<small id="sub"></small></div>
+  <div class="buscar">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+    <input id="q" type="search" placeholder="Buscar en toda la llamada: tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
+    <div class="resultados" id="res"></div>
+  </div>
+  <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
+</div>
+<div id="raiz"></div>
+<script>__PDFJS__</script>
+<script type="text/plain" id="pdfworker">__PDFWORKER__</script>
+<div class="aviso" id="aviso" role="status"></div>
+<script>
+const M = __DATA__;
+const L=M.llamada, F=M.flujos, P=M.pasos, VARS=M.variables, MAR=M.marcas, PART=M.participante, PROB=M.problemas;
+const byId=Object.fromEntries(P.map(p=>[p.id,p]));
+const COLOR={FRONT:"#41679b",PERSOS:"#4f7f5c",TRANSFER_TO_FLOW:"#8a7f93",HOGAR:"#b07a2c",OP_ADMINISTRATIVA:"#7a4e9b"};
+F.forEach(f=>f.c=COLOR[f.corto]||"#58606b");
+const KIND={tecla:"Marcó",sinrespuesta:"Sin respuesta",audio:"Escuchó",tarea:"Tarea",modulo:"Módulo común",datos:"Consulta a sistema",tabla:"Tabla de datos",transfer:"Transferencia",participante:"Datos del participante",tag:"External Tag",marca:"Marca",fin:"Fin del flujo",decision:"Decisión"};
+let Q="";
+const TX = __TEXTOS__, LINK = __LINK__;
+const S={d3:{flujo:0,tab:"flujo",sel:null,filtro:-1}};
+
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function hl(s){s=String(s??"");if(!Q)return esc(s);const low=s.toLowerCase();let o="",i=0,j;while((j=low.indexOf(Q,i))>=0){o+=esc(s.slice(i,j))+"<mark>"+esc(s.slice(j,j+Q.length))+"</mark>";i=j+Q.length}return o+esc(s.slice(i))}
+const audTxt=l=>(l||[]).map(a=>a.t==="prompt"?a.codigo+(TX[a.codigo]?" ("+TX[a.codigo]+")":""):a.t==="tts"?a.texto:"dice "+a.texto).join(" ");
+const audHtml=l=>(l||[]).map(a=>a.t==="prompt"?`<span class="pr">${hl(a.codigo)}</span>`+(TX[a.codigo]?` <span class="tts">“${hl(TX[a.codigo])}”</span>`:""):a.t==="tts"?`<span class="tts">“${hl(a.texto)}”</span>`:`<span class="sys">dice ${hl(a.texto)}</span>`).join(" ");
+const fmtDur=s=>s>=60?`${Math.floor(s/60)} min ${s%60} s`:`${s} s`;
+const quien=p=>p.tipo==="tecla"||p.tipo==="sinrespuesta"?"cli":p.tipo==="audio"?"ivr":"sis";
+const QUIEN={cli:"Cliente",ivr:"IVR",sis:"Sistema"};
+
+function frase(p){
+ switch(p.tipo){
+  case "tecla":{const e=p.elegida&&byId[p.elegida];return `Marcó <span class="tecla">${hl(p.valor)}</span>`+(e?` y eligió ${audHtml(e.audios)}`:"")+(p.pidio&&p.pidio.length?` al escuchar ${audHtml(p.pidio)}`:"")+(p.espera!==""?`, tardó ${p.espera} s`:"")}
+  case "sinrespuesta":return `No marcó nada. Sonaron ${p.opciones.length} opciones y el menú quedó sin respuesta`;
+  case "audio":return (p.titulo==="Opción de menú"?"Opción de menú: ":"")+audHtml(p.audios);
+  case "tarea":return `Entró a ${hl(p.titulo)}`+(p.texto?` (${hl(p.texto)})`:"")+(p.salida?`, salida ${hl(p.salida)}`:"");
+  case "modulo":return `Usó el módulo ${hl(p.titulo)}`+(p.texto&&p.texto!==p.titulo?` (${hl(p.texto)})`:"");
+  case "datos":return `Consultó ${hl(p.titulo)}: ${hl(p.resultado)}`;
+  case "tabla":return `Buscó en una tabla (${hl(p.titulo)}): ${hl(p.resultado)}`;
+  case "transfer":return `Transfirió la llamada a ${hl(p.destino||"otro flujo")}`;
+  case "participante":return `Guardó ${hl(p.texto)}`;
+  case "tag":return `Puso el External Tag ${hl(p.texto)}`;
+  case "marca":return `Marca ${hl(p.titulo)}`;
+  case "fin":return hl(p.texto);
+  case "decision":return `${hl(p.titulo)}: ${hl(p.resultado||"sin salida")}`;
+ }
+ return hl(p.titulo);
+}
+function detalle(p){
+ const f=F[p.f];let rows=[["Hora",p.hora],["Flujo",f.nombre],["Dónde",p.ruta||"(nivel principal)"],["Tipo",KIND[p.tipo]]];
+ if(p.audios)rows.push(["Sonó",audTxt(p.audios)]);
+ if(p.pidio&&p.pidio.length)rows.push(["Se le pidió con",audTxt(p.pidio)]);
+ if(p.opciones&&p.opciones.length)p.opciones.forEach((id,i)=>rows.push([`Opción ${i+1}`+(p.elegida===id?" (elegida)":""),audTxt(byId[id].audios)]));
+ rows=rows.concat(p.detalle||[]);
+ return `<table class="det">${rows.filter(r=>r[1]!==""&&r[1]!=null).map(r=>`<tr><td>${hl(r[0])}</td><td>${hl(r[1])}</td></tr>`).join("")}</table>`;
+}
+P.forEach(p=>{p._s=[KIND[p.tipo],p.titulo,p.texto,p.valor,p.destino,p.resultado,p.ruta,audTxt(p.audios),audTxt(p.pidio),p.hora,F[p.f].nombre,(p.detalle||[]).flat().join(" ")].join(" ").toLowerCase()});
+VARS.forEach((v,i)=>{v.i=i;v._s=[v.nombre,v.valor,v.origen,v.ruta,F[v.f].nombre].join(" ").toLowerCase()});
+MAR.forEach((m,i)=>{m.i=i;m._s=[m.codigo,m.ruta,F[m.f].nombre,m.hora].join(" ").toLowerCase()});
+PART.forEach((d,i)=>{d.i=i;d._s=[d.nombre,d.valor,d.accion,F[d.f].nombre].join(" ").toLowerCase()});
+const ok=x=>!Q||x._s.includes(Q);
+const okF=x=>ok(x)&&(S.d3.filtro<0||x.f===S.d3.filtro);
+
+function filtroFlujos(lista,que){const f=S.d3.filtro,n=i=>lista.filter(x=>x.f===i&&ok(x)).length;
+ return `<div class="filtro"><span>Ver ${que} de:</span><button aria-pressed="${f<0}" data-a="d3filtro" data-v="-1">Todos los flujos <small>${lista.filter(ok).length}</small></button>${F.map((g,i)=>`<button aria-pressed="${f===i}" data-a="d3filtro" data-v="${i}" style="--c:${g.c}" ${n(i)?"":"disabled"}><i></i>${i+1}. ${esc(g.corto)} <small>${n(i)}</small></button>`).join("")}</div>`}
+function tablaVars(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Variable</th><th>Valor</th><th>De dónde sale</th></tr></thead><tbody>${VARS.filter(okF).map(v=>`<tr data-k="v${v.i}"><td>${v.hora}</td><td>${hl(F[v.f].corto)}</td><td>${hl(v.nombre)}</td><td class="v">${hl(v.valor)}</td><td>${hl(v.origen)}</td></tr>`).join("")||'<tr><td colspan="5" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
+function tablaMarcas(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Marca</th><th>Dónde</th></tr></thead><tbody>${MAR.filter(okF).map(m=>`<tr data-k="m${m.i}"><td>${m.hora}</td><td>${hl(F[m.f].corto)}</td><td><b>${hl(m.codigo)}</b></td><td>${hl(m.ruta)}</td></tr>`).join("")||'<tr><td colspan="4" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
+function tablaPart(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Qué hizo</th><th>Dato</th><th>Valor</th></tr></thead><tbody>${PART.filter(okF).map(d=>`<tr data-k="d${d.i}"><td>${d.hora}</td><td>${hl(F[d.f].corto)}</td><td>${d.accion}</td><td>${hl(d.nombre)}</td><td class="v">${hl(d.valor)}</td></tr>`).join("")||'<tr><td colspan="5" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
+const notas=()=>`<ul>${M.notas.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`;
+const resumenFrase=()=>`El ${L.fecha} a las ${L.inicio.slice(0,5)} llamó el <b>${esc(L.ani)}</b>. Pasó por <b>${F.length} flujos</b> en ${fmtDur(L.duracion_s)}, marcó <b>${L.n_teclas} veces</b> y la llamada terminó porque <b>${esc(L.final.replace("El cliente cortó","el cliente cortó"))}</b>, después de escuchar el último menú tres veces sin responder.`;
+
+/* ---------------- 3. LÍNEA DE VIDA ---------------- */
+function R3(){const s=S.d3,f=F[s.flujo];
+ const tabs=[["flujo","Este flujo"],["visio",VIS[f.nombre]?"Visio (cargado)":"Visio"],["variables",`Variables (${VARS.length})`],["marcas",`Marcas (${MAR.length})`],["participante",`Datos del participante (${PART.length})`],["tecnico","Pasos técnicos"],["notas","Sobre estos datos"]];
+ let h=`<div class="zona"><div class="titulo"><h2>${esc(L.final)}</h2><span>${L.fecha}, ${L.inicio} a ${L.fin} (${fmtDur(L.duracion_s)})</span><span>ANI ${esc(L.ani)}</span><span>External Tag ${esc(L.external_tag||"")}</span><span>${L.n_teclas} teclas, ${PROB.length} problemas</span></div>
+ <div class="tira"><div class="pines">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${P.filter(p=>p.f===i&&(p.tipo==="tecla"||p.tipo==="sinrespuesta")).map(p=>`<button class="pin ${p.tipo==="sinrespuesta"?"no":""}" style="left:${Math.min(96,Math.max(4,(p.ms-g.ini_ms)/d*100))}%" data-a="d3pin" data-v="${p.id}" title="${p.hora}">${p.tipo==="tecla"?esc(p.valor):"sin resp."}</button>`).join("")}</div>`}).join("")}</div>
+ <div class="seg">${F.map((g,i)=>`<button style="--g:${Math.max(1,g.fin_ms-g.ini_ms)};--c:${g.c}" aria-pressed="${i===s.flujo}" data-a="d3flujo" data-v="${i}"><b>${i+1}. ${esc(g.corto)}</b><small>${fmtDur(Math.round((g.fin_ms-g.ini_ms)/1000))}</small></button>`).join("")}</div>
+ <div class="reglas"><span>${L.inicio}</span><span>${L.fin}</span></div></div>
+ <div class="pest" role="tablist">${tabs.map(([k,t])=>`<button role="tab" aria-selected="${s.tab===k}" data-a="d3tab" data-v="${k}">${t}</button>`).join("")}</div><div class="panel">`;
+ const item=p=>`<div class="it ${p.tipo==="tecla"?"k":""} ${p.problema?"no":""} ${s.sel===p.id?"sel":""}" data-k="p${p.id}" data-a="d3item" data-v="${p.id}" tabindex="0"><span class="h">${p.hora}${p.ruta?", "+hl(p.ruta.split(" / ").pop()):""}</span>${p.tipo==="tecla"?`<span class="val">${hl(p.valor)}</span> `:""}${p.tipo==="tecla"?frase(p).replace(/^Marcó <span class="tecla">[^<]*<\/span>( y )?/,""):frase(p)}${s.sel===p.id?detalle(p):""}</div>`;
+ if(s.tab==="flujo"){
+  const ps=P.filter(p=>p.f===s.flujo&&!p.oculto&&ok(p));
+  const col=(t,arr)=>`<div><h4>${t} (${arr.length})</h4>${arr.map(item).join("")||'<div class="nota">Nada en este flujo.</div>'}</div>`;
+  h+=`<div class="cabflujo"><h3>${s.flujo+1}. ${esc(f.nombre)}</h3><span>${f.inicio} a ${f.fin}</span><span>Versión ${f.version}</span><span>Registro ${esc(f.nivel_log)}</span><span>${f.salida==="DISCONNECT"?"Acá se cortó la llamada":"Pasó a "+esc((F[s.flujo+1]||{}).nombre||"")}</span></div>`;
+  h+=`<div class="cols">${col("Lo que escuchó",ps.filter(p=>p.tipo==="audio"))}${col("Lo que marcó",ps.filter(p=>p.tipo==="tecla"||p.tipo==="sinrespuesta"))}${col("Lo que hizo el sistema",ps.filter(p=>!["audio","tecla","sinrespuesta"].includes(p.tipo)))}</div>`;
+ }
+ if(s.tab==="visio")h+=visioHTML();
+ if(s.tab==="tecnico")h+=`<p class="nota">Pasos internos de ${esc(f.nombre)}, incluidas las decisiones.</p>`+P.filter(p=>p.f===s.flujo&&ok(p)).map(item).join("");
+ if(s.tab==="variables")h+=filtroFlujos(VARS,"las variables")+tablaVars();
+ if(s.tab==="marcas")h+=filtroFlujos(MAR,"las marcas")+tablaMarcas();
+ if(s.tab==="participante")h+=filtroFlujos(PART,"los datos del participante")+tablaPart();
+ if(s.tab==="notas")h+=`<div class="nota">${notas()}</div>`;
+ return h+`</div></div>`;
+}
+
+/* ---------------- motor ---------------- */
+const raiz=document.getElementById("raiz");
+function render(){const m=raiz.querySelector(".v-marco"),sc=m?[m.scrollLeft,m.scrollTop]:null;raiz.className="d3";raiz.innerHTML=R3();acomodarPines();
+ if(S.d3.tab==="visio"&&typeof aplicarZoom==="function"){aplicarZoom();const m2=raiz.querySelector(".v-marco");if(m2&&sc){m2.scrollLeft=sc[0];m2.scrollTop=sc[1]}}}
+function acomodarPines(){const caja=raiz.querySelector(".pines");if(!caja)return;const pins=[...caja.querySelectorAll(".pin")];
+ pins.forEach(b=>b.style.bottom="0px");const filas=[];let max=0;
+ pins.map(b=>[b,b.getBoundingClientRect()]).sort((x,y)=>x[1].left-y[1].left).forEach(([b,r])=>{
+  let n=0;while(filas[n]!==undefined&&filas[n]>r.left-3)n++;filas[n]=r.right;b.style.bottom=(n*26)+"px";max=Math.max(max,n)});
+ caja.style.setProperty("--alto",(44+max*26)+"px")}
+window.addEventListener("resize",acomodarPines);
+function ir(k){
+ const tipo=k[0],id=k.slice(1);
+ if(tipo==="p"){const p=byId[+id];
+  S.d3.flujo=p.f;S.d3.tab=p.oculto?"tecnico":"flujo";S.d3.sel=p.id;
+ } else {const tab={v:"variables",m:"marcas",d:"participante"}[tipo];
+  S.d3.tab=tab;S.d3.filtro=-1}
+ render();
+ const el=raiz.querySelector(`[data-k="${k}"]`);
+ if(el){el.scrollIntoView({block:"center"});el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash")}
+}
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,v=b.dataset.v;
+ if(a==="res"){cerrarRes();ir(v);return}
+ if(a==="d3flujo"){S.d3.flujo=+v;S.d3.sel=null;if(["variables","marcas","participante"].includes(S.d3.tab))S.d3.filtro=+v;else if(S.d3.tab!=="tecnico"&&S.d3.tab!=="visio")S.d3.tab="flujo"}
+ if(a==="d3pin"){const p=byId[+v];S.d3.flujo=p.f;S.d3.tab="flujo";S.d3.sel=p.id;render();ir("p"+v);return}
+ if(a==="d3tab")S.d3.tab=v;
+ if(a==="d3filtro")S.d3.filtro=+v;
+ if(a==="d3item")S.d3.sel=S.d3.sel===+v?null:+v;
+ const y=window.scrollY;render();window.scrollTo(0,y);
+});
+document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[tabindex='0'][data-a]")){e.preventDefault();e.target.click()}
+ if(e.key==="Escape")cerrarRes()});
+
+/* búsqueda global */
+const qi=document.getElementById("q"),res=document.getElementById("res");
+function cerrarRes(){res.classList.remove("ver")}
+qi.addEventListener("input",()=>{Q=qi.value.trim().toLowerCase();const y=window.scrollY;render();window.scrollTo(0,y);
+ if(!Q){cerrarRes();return}
+ const r=[];
+ P.filter(p=>!p.oculto&&ok(p)).forEach(p=>r.push([`p${p.id}`,frase(p),`${KIND[p.tipo]} en ${F[p.f].corto}, ${p.hora}`]));
+ VARS.filter(ok).forEach(v=>r.push([`v${v.i}`,`${hl(v.nombre)} = ${hl(String(v.valor).slice(0,90))}`,`Variable en ${F[v.f].corto}, ${v.hora}`]));
+ MAR.filter(ok).forEach(m=>r.push([`m${m.i}`,hl(m.codigo),`Marca en ${F[m.f].corto}, ${m.hora}`]));
+ PART.filter(ok).forEach(d=>r.push([`d${d.i}`,`${hl(d.nombre)} = ${hl(String(d.valor).slice(0,90))}`,`Dato del participante en ${F[d.f].corto}, ${d.hora}`]));
+ P.filter(p=>p.oculto&&ok(p)).forEach(p=>r.push([`p${p.id}`,frase(p),`Decisión en ${F[p.f].corto}, ${p.hora}`]));
+ res.innerHTML=`<div class="cab">${r.length?r.length+" resultados. Tocá uno para ir directo.":"No hay nada con ese texto en la llamada."}</div>`+r.slice(0,80).map(([k,t,w])=>`<button data-a="res" data-v="${k}"><span class="que">${esc(w)}</span>${t}</button>`).join("");
+ res.classList.add("ver")});
+qi.addEventListener("focus",()=>{if(Q)res.classList.add("ver")});
+document.addEventListener("click",e=>{if(!e.target.closest(".buscar"))cerrarRes()},true);
+
+document.getElementById("sub").textContent=`${L.conversation_id}, ${L.fecha} ${L.inicio}`;
+const RESUMEN=[`ConversationId: ${L.conversation_id}`,`ANI: ${L.ani||""}`,`Fecha: ${L.fecha} ${L.inicio} a ${L.fin} (${fmtDur(L.duracion_s)})`,`Final: ${L.final}`,"Recorrido:"].concat(F.map((f,i)=>`  ${i+1}. ${f.corto}: ${f.teclas.length?f.teclas.join(", "):"sin teclas"}`)).concat(PROB.length?["Problemas:"].concat(PROB.map(x=>"  - "+x.texto)):[]).join("\n");
+document.getElementById("copiar").addEventListener("click",()=>{const fin=()=>{const a=document.getElementById("aviso");a.textContent="Resumen copiado";a.classList.add("ver");setTimeout(()=>a.classList.remove("ver"),2200)};
+ if(navigator.clipboard)navigator.clipboard.writeText(RESUMEN).then(fin,()=>{viejo();fin()});else{viejo();fin()}
+ function viejo(){const t=document.createElement("textarea");t.value=RESUMEN;document.body.appendChild(t);t.select();document.execCommand("copy");t.remove()}});
+document.getElementById("genesys").href=LINK;
+/* ================= VISIO: cargar el PDF, unir páginas y marcar el camino ================= */
+const VIS = {};                       // nombre de flujo -> {archivo, paginas, pos, enlaces, W, H, cache}
+const VZ = {zoom: null, paso: -1, irA: false};
+const PDF_OK = typeof pdfjsLib !== "undefined";
+if (PDF_OK) {
+  try {
+    const src = document.getElementById("pdfworker").textContent;
+    pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([src], {type: "text/javascript"}));
+  } catch (e) { /* pdf.js usa el modo sin worker */ }
+}
+const normTxt = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const normId = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+function desdoblar(s) {            // Visio exporta algunas negritas con cada letra repetida: "UUNNOO" -> "UNO"
+  if (s.length >= 6 && s.length % 2 === 0) {
+    for (let i = 0; i < s.length; i += 2) if (s[i] !== s[i + 1]) return s;
+    let o = ""; for (let i = 0; i < s.length; i += 2) o += s[i]; return o;
+  }
+  return s;
+}
+function agrupar(items) {           // junta las líneas de texto que forman una misma caja
+  const n = items.length, p = items.map((_, i) => i), f = i => p[i] === i ? i : (p[i] = f(p[i]));
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+    const a = items[i], b = items[j], h = Math.min(a.h, b.h), H = Math.max(a.h, b.h);
+    if (H > h * 1.7) continue;
+    const mismaLinea = Math.abs(a.y - b.y) < h * 0.5;
+    const gapX = Math.max(a.x, b.x) - Math.min(a.x + a.w, b.x + b.w);
+    const solapX = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+    const gapY = Math.max(a.y, b.y) - Math.min(a.y + a.h, b.y + b.h);
+    if ((mismaLinea && gapX < h * 0.6) || (!mismaLinea && gapY < h * 0.8 && solapX > Math.min(a.w, b.w) * 0.2)) p[f(i)] = f(j);
+  }
+  const g = {}; items.forEach((it, i) => { (g[f(i)] = g[f(i)] || []).push(it); });
+  return Object.values(g).map(l => {
+    l.sort((a, b) => a.y - b.y || a.x - b.x);
+    const x = Math.min(...l.map(i => i.x)), y = Math.min(...l.map(i => i.y));
+    const x2 = Math.max(...l.map(i => i.x + i.w)), y2 = Math.max(...l.map(i => i.y + i.h));
+    let t = "", prev = null;
+    for (const i of l) { t += (prev ? (Math.abs(i.y - prev.y) < i.h * 0.5 ? " " : "\n") : "") + i.s; prev = i; }
+    return {x, y, w: x2 - x, h: y2 - y, t: t.replace(/[ \t]+/g, " ").trim(), fs: Math.max(...l.map(i => i.h))};
+  });
+}
+async function leerPdf(buf) {
+  const pdf = await pdfjsLib.getDocument({data: new Uint8Array(buf)}).promise;
+  const pags = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const pg = await pdf.getPage(n);
+    const base = pg.getViewport({scale: 1});
+    const S = Math.min(2.5, Math.sqrt(3e7 / (base.width * base.height)));
+    const vp = pg.getViewport({scale: S});
+    const cv = document.createElement("canvas"); cv.width = Math.ceil(vp.width); cv.height = Math.ceil(vp.height);
+    const ctx = cv.getContext("2d", {willReadFrequently: true}); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, cv.width, cv.height);
+    await pg.render({canvasContext: ctx, viewport: vp}).promise;
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;   // recortar el blanco de alrededor
+    let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
+    for (let y = 0; y < cv.height; y += 2) { const r = y * cv.width * 4;
+      for (let x = 0; x < cv.width; x += 2) { const i = r + x * 4;
+        if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } }
+    if (x1 <= x0) { x0 = 0; y0 = 0; x1 = cv.width - 1; y1 = cv.height - 1; }
+    const m = Math.round(12 * S); x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(cv.width - 1, x1 + m); y1 = Math.min(cv.height - 1, y1 + m);
+    const w = x1 - x0 + 1, h = y1 - y0 + 1;
+    const c2 = document.createElement("canvas"); c2.width = w; c2.height = h; c2.getContext("2d").drawImage(cv, x0, y0, w, h, 0, 0, w, h);
+    const url = URL.createObjectURL(await new Promise(r => c2.toBlob(r, "image/png")));
+    cv.width = cv.height = 0; c2.width = c2.height = 0;
+    const tc = await pg.getTextContent(); const items = [], vistos = new Set();
+    for (const it of tc.items) {
+      let s = desdoblar(String(it.str || "").replace(/\s+/g, " ").trim()); if (!s) continue;
+      const dup = s.match(/^(.+) \1$/); if (dup) s = dup[1];
+      const t = pdfjsLib.Util.transform(vp.transform, it.transform), fh = Math.hypot(t[2], t[3]); if (!fh) continue;
+      const iw = Math.max(it.width * S, s.length * fh * 0.35);
+      const clave = s + "|" + Math.round((t[4] - x0) / 4) + "|" + Math.round((t[5] - y0) / 4);
+      if (vistos.has(clave)) continue; vistos.add(clave);
+      items.push({s, x: t[4] - x0, y: t[5] - fh - y0, w: iw, h: fh});
+    }
+    pags.push({url, w, h, bloques: agrupar(items)});
+  }
+  return pags;
+}
+function armar(v) {                  // ubica las páginas y las une por la caja que comparten
+  const pags = v.paginas, pos = [{x: 0, y: 0}], enlaces = []; let W = pags[0].w, H = pags[0].h;
+  for (let k = 1; k < pags.length; k++) {
+    const pg = pags[k], fsMax = Math.max(...pg.bloques.map(b => b.fs));
+    const tit = pg.bloques.find(b => b.fs >= fsMax * 0.98);
+    pg.titulo = tit ? tit.t.split("\n").filter(l => l.trim().toLowerCase() !== "title").join(" ") : "";
+    let mejor = null;
+    const cands = pg.bloques.filter(b => b !== tit && normTxt(b.t).length > 8).sort((a, b) => a.y - b.y).slice(0, 3);
+    for (const dst of cands) {
+      const wd = new Set(normTxt(dst.t).split(" ").filter(x => x.length > 2));
+      for (let q = 0; q < k; q++) for (const src of pags[q].bloques) {
+        const ws = new Set(normTxt(src.t).split(" ").filter(x => x.length > 2)); if (!ws.size || !wd.size) continue;
+        const comun = [...wd].filter(x => ws.has(x)).length, sc = comun / Math.max(wd.size, ws.size);
+        if (sc >= 0.6 && (!mejor || sc > mejor.sc)) mejor = {sc, q, src, dst};
+      }
+      if (mejor) break;
+    }
+    const gap = 120;
+    let x = 0;
+    if (mejor) x = Math.max(0, pos[mejor.q].x + mejor.src.x + mejor.src.w / 2 - (mejor.dst.x + mejor.dst.w / 2));
+    pos.push({x, y: H + gap}); H = H + gap + pg.h; W = Math.max(W, x + pg.w);
+    if (mejor) enlaces.push({q: mejor.q, src: mejor.src, k, dst: mejor.dst});
+  }
+  Object.assign(v, {pos, enlaces, W, H, cache: {}});
+}
+function recorrido(v, fi) {          // cruza la llamada con las cajas del Visio
+  if (v.cache[fi]) return v.cache[fi];
+  const blocks = [];
+  v.paginas.forEach((pg, pi) => pg.bloques.forEach(b => blocks.push({...b, pi, X: b.x + v.pos[pi].x, Y: b.y + v.pos[pi].y, up: b.t.toUpperCase(), cp: b.t.toUpperCase().replace(/\s+/g, ""), id: normId(b.t), nt: normTxt(b.t)})));
+  const hits = new Map(), sin = [], rank = {sono: 0, paso: 1, elegida: 3, no: 3};
+  const add = (b, ms, txt, kind, badge) => {
+    let h = hits.get(b); if (!h) { h = {b, ev: [], kind, badges: []}; hits.set(b, h); }
+    if (kind !== "sono") ultimo = b;
+    h.ev.push({ms, txt}); if (rank[kind] > rank[h.kind]) h.kind = kind; if (badge && !h.badges.includes(badge)) h.badges.push(badge);
+  };
+  const porCodigo = c => { const re = new RegExp("(^|[^0-9])" + c + "(?![0-9])"); return blocks.filter(b => re.test(b.cp)); };
+  const porNombre = n => { const id = normId(n), sin3 = id.replace(/^(UCM|DCM|UFC)/, ""); return id ? blocks.filter(b => b.id.includes(id) || (sin3.length > 8 && b.id.includes(sin3))) : []; };
+  const ps = P.filter(p => p.f === fi);
+  let ultimo = null;   // última caja del camino: si un nombre aparece varias veces, se elige la más cercana
+  const masCerca = bs => { if (bs.length < 2 || !ultimo) return bs.slice(0, 1);
+    const d = b => (b.pi === ultimo.pi ? 0 : 1e7) + Math.hypot(b.X + b.w / 2 - (ultimo.X + ultimo.w / 2), b.Y + b.h / 2 - (ultimo.Y + ultimo.h / 2));
+    return [bs.slice().sort((a, b) => d(a) - d(b))[0]]; };
+  const tieneModTransfer = ps.some(p => p.tipo === "modulo" && /TRANSFER/i.test(p.titulo));
+  const ini = blocks.find(b => b.nt === "inicio"); if (ini) add(ini, F[fi].ini_ms, "Empieza el flujo", "paso");
+  for (const p of ps) {
+    if (p.tipo === "audio") {
+      for (const a of p.audios || []) if (a.t === "prompt" && !/^P1402\d\d$/.test(a.codigo)) {   // "Marcá 1", "Marcá 2"... no
+        const bs = porCodigo(a.codigo), op = p.titulo === "Opción de menú";
+        bs.forEach(b => add(b, p.ms, `Sonó ${a.codigo}`, op ? "sono" : "paso"));
+        if (!bs.length && !op) sin.push([p, `Audio ${a.codigo}`]);
+      }
+    } else if (p.tipo === "tecla") {
+      const e = p.elegida && byId[p.elegida]; let lugar = [];
+      if (e) for (const a of e.audios) if (a.t === "prompt" && !/^P1402\d\d$/.test(a.codigo)) lugar = lugar.concat(porCodigo(a.codigo));
+      if (!lugar.length) for (const a of p.pidio || []) if (a.t === "prompt") lugar = lugar.concat(porCodigo(a.codigo));
+      lugar.forEach(b => add(b, p.ms, `Marcó ${p.valor}`, "elegida", `Marcó ${p.valor}`));
+      if (!lugar.length) sin.push([p, `Marcó ${p.valor}`]);
+    } else if (p.tipo === "sinrespuesta") {
+      const todas = blocks.filter(b => /no ingreso de opcion/.test(b.nt));
+      let menu = [];
+      for (const id of p.opciones || []) for (const a of byId[id].audios || []) if (a.t === "prompt" && !/^P1402\d\d$/.test(a.codigo)) menu = menu.concat(porCodigo(a.codigo));
+      const no = [];
+      if (menu.length) {
+        const cx = menu.reduce((s, b) => s + b.X + b.w / 2, 0) / menu.length, cy = menu.reduce((s, b) => s + b.Y + b.h / 2, 0) / menu.length;
+        const cerca = todas.filter(b => b.pi === menu[0].pi).sort((a, b) => Math.hypot(a.X + a.w / 2 - cx, a.Y + a.h / 2 - cy) - Math.hypot(b.X + b.w / 2 - cx, b.Y + b.h / 2 - cy))[0];
+        if (cerca) no.push(cerca);
+      } else if (todas.length) no.push(todas.filter(b => b.pi === 0)[0] || todas[0]);
+      v.enlaces.forEach(e => { if (todas.includes(blocks.find(b => b.pi === e.k && b.x === e.dst.x && b.y === e.dst.y))) no.push(blocks.find(b => b.pi === e.k && b.x === e.dst.x && b.y === e.dst.y)); });
+      no.forEach(b => add(b, p.ms, "No marcó nada", "no"));
+      if (!no.length) sin.push([p, "No marcó nada"]);
+    } else if (p.tipo === "marca") {
+      const re = new RegExp("^" + p.titulo + "\\b"), bs = masCerca(blocks.filter(b => re.test(b.up.trim())));
+      bs.forEach(b => add(b, p.ms, `Marca ${p.titulo}`, "paso"));
+      if (!bs.length) sin.push([p, `Marca ${p.titulo}`]);
+    } else if (p.tipo === "tarea") {
+      const id = normId(p.titulo), bs = id.length > 3 ? masCerca(blocks.filter(b => b.id === id || b.id === "TAREA" + id)) : [];
+      bs.forEach(b => add(b, p.ms, `Tarea ${p.titulo}`, "paso"));
+    } else if (p.tipo === "transfer") {
+      const bs = masCerca(porNombre(p.destino));
+      bs.forEach(b => add(b, p.ms, `Transfiere a ${p.destino}`, "paso", "Transfiere"));
+      if (!bs.length && p.destino && !tieneModTransfer) sin.push([p, `Transferencia a ${p.destino}`]);
+    } else if (p.tipo === "modulo" || p.tipo === "datos") {
+      masCerca(porNombre(p.titulo)).forEach(b => add(b, p.ms, `${p.tipo === "modulo" ? "Módulo" : "Consulta"} ${p.titulo}`, "paso"));
+      // destino final que recibe el módulo (por ejemplo, Common.input_next_flow)
+      for (const [k, val] of p.detalle || []) if (/next_flow|targetflow|target_flow/i.test(k) && typeof val === "string" && val) {
+        const bs = masCerca(porNombre(val));
+        bs.forEach(b => add(b, p.ms + 1, `Va a ${val}`, "paso", "Destino"));
+        if (!bs.length) sin.push([p, `Destino ${val}`]);
+      }
+    }
+  }
+  for (const h of hits.values()) {
+    const n = h.ev.filter(e => e.txt === "No marcó nada").length;
+    if (n) h.badges.push(n > 1 ? `No marcó (${n} veces)` : "No marcó");
+  }
+  const lista = [...hits.values()].map(h => ({...h, ms: Math.min(...h.ev.map(e => e.ms))})).sort((a, b) => a.ms - b.ms);
+  let n = 0; lista.forEach(h => { if (h.kind !== "sono") h.n = ++n; });
+  return v.cache[fi] = {lista, sin, numerados: lista.filter(h => h.n)};
+}
+const horaMs = ms => { const d = new Date(ms); return d.toLocaleTimeString("es-AR", {hour12: false}); };
+function visioHTML() {
+  const f = F[S.d3.flujo], v = VIS[f.nombre];
+  if (VZ.cual !== S.d3.flujo + (v ? v.archivo : "")) { VZ.cual = S.d3.flujo + (v ? v.archivo : ""); VZ.zoom = null; VZ.paso = -1; }
+  const otros = Object.keys(VIS);
+  const chips = otros.length ? `<p class="nota">Visios cargados: ${otros.map(n => { const i = F.findIndex(g => g.nombre === n); return `<button class="v-chip" data-a="d3flujo" data-v="${i}">${esc(n.replace(/^UFC_AR_(INB_)?(MSV_)?/, ""))}</button>`; }).join(" ")}</p>` : "";
+  if (!PDF_OK) return `<div class="v-vacio"><p>No se pudo cargar el lector de PDF de este informe.</p></div>`;
+  if (!v) return `<div class="v-vacio"><p>Todavía no cargaste el Visio de <b>${esc(f.nombre)}</b>.</p>
+    <button class="v-btn" data-a="vcargar">Cargar el PDF del Visio</button>
+    <p class="nota">Podés elegir varios PDF a la vez o arrastrarlos a esta página. Cada uno se asigna al flujo por el nombre del archivo (por ejemplo, ${esc(f.nombre)}.pdf).</p>${chips}</div>`;
+  const r = recorrido(v, S.d3.flujo), z = VZ.zoom || 0.3, tot = r.numerados.length;
+  const otraPasada = F.map((g, i) => [g, i]).filter(([g, i]) => g.nombre === f.nombre && i !== S.d3.flujo);
+  let h = `<div class="v-barra"><span><b>${esc(v.archivo)}</b>${v.paginas.length > 1 ? `, ${v.paginas.length} páginas unidas` : ""}</span>
+   <span class="v-grupo"><button data-a="vzoom" data-v="-1" aria-label="Alejar">−</button><button data-a="vzoom" data-v="0">Ajustar</button><button data-a="vzoom" data-v="1" aria-label="Acercar">+</button></span>
+   <span class="v-grupo"><button data-a="vpaso" data-v="-1">Paso anterior</button><span>${VZ.paso >= 0 ? `Paso ${VZ.paso + 1} de ${tot}` : `${tot} pasos`}</span><button data-a="vpaso" data-v="1">Paso siguiente</button></span>
+   <span class="v-ley"><i class="l-paso"></i>Pasó <i class="l-eleg"></i>Marcó acá <i class="l-sono"></i>Sonó como opción <i class="l-no"></i>No marcó</span>
+   <span class="v-grupo"><button data-a="vcargar">Cambiar PDF</button><button data-a="vquitar">Quitar</button></span></div>`;
+  if (otraPasada.length) h += `<p class="nota">Este flujo corrió más de una vez en la llamada. Estás viendo la pasada ${S.d3.flujo + 1}; ${otraPasada.map(([g, i]) => `<button class="v-chip" data-a="d3flujo" data-v="${i}">ver la pasada ${i + 1}</button>`).join(" ")}</p>`;
+  let lienzo = v.paginas.map((pg, i) => `<img src="${pg.url}" style="left:${v.pos[i].x}px;top:${v.pos[i].y}px;width:${pg.w}px;height:${pg.h}px" alt="Página ${i + 1} del Visio">` +
+    (i ? `<div class="v-cap" style="left:${v.pos[i].x}px;top:${v.pos[i].y - 8}px">Página ${i + 1}${pg.titulo ? ": " + esc(pg.titulo) : ""}</div>` : "")).join("");
+  lienzo += `<svg width="${v.W}" height="${v.H}" viewBox="0 0 ${v.W} ${v.H}">${v.enlaces.map(e => {
+    const usada = r.lista.find(x => x.kind === "no" && x.b.pi === e.q && normTxt(x.b.t) === normTxt(e.src.t));
+    const src = usada ? usada.b : e.src;
+    const a = {x: v.pos[e.q].x + src.x + src.w / 2, y: v.pos[e.q].y + src.y + src.h + 14};
+    const b = {x: v.pos[e.k].x + e.dst.x + e.dst.w / 2, y: v.pos[e.k].y + e.dst.y - 14};
+    return `<path d="M${a.x},${a.y} C${a.x},${(a.y + b.y) / 2} ${b.x},${(a.y + b.y) / 2} ${b.x},${b.y}" fill="none" stroke="#3d5a99" stroke-width="${4 / z}" stroke-dasharray="${14 / z} ${9 / z}"/><circle cx="${b.x}" cy="${b.y}" r="${7 / z}" fill="#3d5a99"/>`;
+  }).join("")}</svg>`;
+  lienzo += r.lista.map((x, i) => { const b = x.b, pad = Math.max(6, b.h * 0.25);
+    return `<div class="vh ${x.kind} ${x.n && r.numerados[VZ.paso] === x ? "act" : ""}" data-a="vhit" data-v="${i}" style="left:${b.X - pad}px;top:${b.Y - pad}px;width:${b.w + pad * 2}px;height:${b.h + pad * 2}px" title="${esc(x.ev.map(e => horaMs(e.ms) + " " + e.txt).join("\n"))}">${x.n ? `<span class="num">${x.n}</span>` : ""}${x.badges.length ? `<span class="badge">${esc(x.badges.join(", "))}</span>` : ""}</div>`; }).join("");
+  h += `<div class="v-cuerpo"><div class="v-marco"><div class="v-escala" style="width:${v.W * z}px;height:${v.H * z}px"><div class="v-lienzo" style="width:${v.W}px;height:${v.H}px;transform:scale(${z});--z:${z}">${lienzo}</div></div></div>
+   <aside class="v-lado"><h4>Camino en el Visio</h4><ol>${r.numerados.map((x, i) => `<li class="${r.numerados[VZ.paso] === x ? "act" : ""} ${x.kind}"><button data-a="vir" data-v="${i}"><b>${x.n}.</b> ${esc(horaMs(x.ms))} ${esc([...new Set(x.ev.map(e => e.txt))].join(", "))}</button></li>`).join("") || "<li>No encontré cajas que coincidan.</li>"}</ol>
+   ${r.sin.length ? `<h4>No aparece en el Visio</h4><p class="nota">Pasó en la llamada pero no encontré su caja. Puede ser una diferencia entre el Visio y el flujo.</p><ul>${r.sin.map(([p, t]) => `<li><button data-a="vsin" data-v="${p.id}">${esc(p.hora)} ${esc(t)}</button></li>`).join("")}</ul>` : ""}</aside></div>${chips}`;
+  return h;
+}
+function aplicarZoom(centro) {
+  const marco = raiz.querySelector(".v-marco"), v = VIS[F[S.d3.flujo].nombre]; if (!marco || !v) return;
+  const esc0 = raiz.querySelector(".v-escala"), l = raiz.querySelector(".v-lienzo");
+  if (!VZ.zoom) VZ.zoom = Math.min(1, (marco.clientWidth - 24) / v.W);
+  const z = VZ.zoom, cx = centro ? (marco.scrollLeft + marco.clientWidth / 2) / (centro.z) : null, cy = centro ? (marco.scrollTop + marco.clientHeight / 2) / (centro.z) : null;
+  esc0.style.width = v.W * z + "px"; esc0.style.height = v.H * z + "px"; l.style.transform = `scale(${z})`; l.style.setProperty("--z", z);
+  l.querySelectorAll("path").forEach(p => { p.setAttribute("stroke-width", 4 / z); p.setAttribute("stroke-dasharray", `${14 / z} ${9 / z}`); });
+  l.querySelectorAll("circle").forEach(c => c.setAttribute("r", 7 / z));
+  if (centro) { marco.scrollLeft = cx * z - marco.clientWidth / 2; marco.scrollTop = cy * z - marco.clientHeight / 2; }
+}
+function irAPaso() {
+  const v = VIS[F[S.d3.flujo].nombre], marco = raiz.querySelector(".v-marco"); if (!v || !marco || VZ.paso < 0) return;
+  const r = recorrido(v, S.d3.flujo), x = r.numerados[VZ.paso]; if (!x) return;
+  if (VZ.zoom < 0.55) { VZ.zoom = 0.75; aplicarZoom(); }
+  const z = VZ.zoom; marco.scrollTo({left: (x.b.X + x.b.w / 2) * z - marco.clientWidth / 2, top: (x.b.Y + x.b.h / 2) * z - marco.clientHeight / 2, behavior: "smooth"});
+  const li = raiz.querySelector(".v-lado li.act"); if (li) li.scrollIntoView({block: "nearest"});
+}
+async function cargarArchivos(files) {
+  if (!PDF_OK) { avisar("No se pudo cargar el lector de PDF"); return; }
+  let ultimo = null;
+  for (const file of files) {
+    if (!/\.pdf$/i.test(file.name)) continue;
+    avisar(`Leyendo ${file.name}…`, true);
+    try {
+      const paginas = await leerPdf(await file.arrayBuffer());
+      const idArch = normId(file.name);
+      // el flujo sale del nombre del archivo; si no lo dice, va al flujo que estás mirando
+      const nombre = [...new Set(F.map(g => g.nombre))].sort((a, b) => b.length - a.length).find(n => idArch.includes(normId(n))) || F[S.d3.flujo].nombre;
+      const v = {archivo: file.name, paginas}; armar(v);
+      if (VIS[nombre]) VIS[nombre].paginas.forEach(p => URL.revokeObjectURL(p.url));
+      VIS[nombre] = v; ultimo = nombre;
+    } catch (e) { avisar(`No pude leer ${file.name}: ${e.message || e}`); console.error(e); }
+  }
+  if (ultimo) {
+    if (F[S.d3.flujo].nombre !== ultimo) S.d3.flujo = F.findIndex(g => g.nombre === ultimo);
+    S.d3.tab = "visio"; VZ.zoom = null; VZ.paso = -1; render(); avisar(`Visio de ${ultimo.replace(/^UFC_AR_(INB_)?(MSV_)?/, "")} cargado`);
+  }
+}
+function avisar(t, fijo) { const a = document.getElementById("aviso"); a.textContent = t; a.classList.add("ver"); clearTimeout(avisar.t); if (!fijo) avisar.t = setTimeout(() => a.classList.remove("ver"), 2600); }
+const vfile = document.getElementById("vfile");
+vfile.addEventListener("change", () => { cargarArchivos([...vfile.files]); vfile.value = ""; });
+document.addEventListener("dragover", e => { if ([...(e.dataTransfer.items || [])].some(i => i.kind === "file")) e.preventDefault(); });
+document.addEventListener("drop", e => { const fs = [...(e.dataTransfer.files || [])].filter(f => /\.pdf$/i.test(f.name)); if (fs.length) { e.preventDefault(); cargarArchivos(fs); } });
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-a]"); if (!b) return; const a = b.dataset.a, v = +b.dataset.v;
+  if (a === "vcargar") { vfile.click(); return; }
+  if (!a.startsWith("v") || a === "vcargar") return;
+  e.stopImmediatePropagation();
+  const vi = VIS[F[S.d3.flujo].nombre];
+  if (a === "vquitar") { if (vi) vi.paginas.forEach(p => URL.revokeObjectURL(p.url)); delete VIS[F[S.d3.flujo].nombre]; VZ.paso = -1; render(); return; }
+  if (!vi) return;
+  const r = recorrido(vi, S.d3.flujo);
+  if (a === "vzoom") { const old = VZ.zoom; VZ.zoom = v === 0 ? null : Math.min(3, Math.max(0.1, VZ.zoom * (v > 0 ? 1.3 : 1 / 1.3))); aplicarZoom(v === 0 ? null : {z: old}); return; }
+  if (a === "vpaso") { const n = r.numerados.length; if (!n) return; VZ.paso = VZ.paso < 0 ? (v > 0 ? 0 : n - 1) : (VZ.paso + v + n) % n; render(); irAPaso(); return; }
+  if (a === "vir") { VZ.paso = v; render(); irAPaso(); return; }
+  if (a === "vhit") { const x = r.lista[v]; if (x && x.n) { VZ.paso = r.numerados.indexOf(x); render(); irAPaso(); } return; }
+  if (a === "vsin") { ir("p" + v); return; }
+}, true);
+(function arrastrar() {   // mover el diagrama arrastrando con el mouse
+  let s = null;
+  document.addEventListener("mousedown", e => { const m = e.target.closest(".v-marco"); if (!m || e.target.closest(".vh")) return; s = {m, x: e.clientX, y: e.clientY, l: m.scrollLeft, t: m.scrollTop}; m.classList.add("mov"); e.preventDefault(); });
+  document.addEventListener("mousemove", e => { if (!s) return; s.m.scrollLeft = s.l - (e.clientX - s.x); s.m.scrollTop = s.t - (e.clientY - s.y); });
+  document.addEventListener("mouseup", () => { if (s) s.m.classList.remove("mov"); s = null; });
+})();
+(async function cargarEmbebidos() {   // Visios que el script encontró en la carpeta "visios"
+  const emb = __VISIOS_JSON__;
+  if (!emb.length || !PDF_OK) return;
+  const files = emb.map(x => ({name: x.archivo, arrayBuffer: async () => Uint8Array.from(atob(x.b64), c => c.charCodeAt(0)).buffer}));
+  const tab = S.d3.tab, fl = S.d3.flujo;
+  await cargarArchivos(files);
+  S.d3.tab = tab; S.d3.flujo = fl; render();
+})();
+
+render();
+</script>
+</body></html>"""

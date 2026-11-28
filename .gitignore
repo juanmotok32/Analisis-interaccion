@@ -1,0 +1,13 @@
+# Datos generados al usar el programa (pueden tener datos de clientes)
+informes/
+datos_crudos/
+historial.json
+
+# Credenciales, por si alguna vez se guardan dentro de la carpeta
+config.json
+*.secret
+.env
+
+# Python
+__pycache__/
+*.pyc

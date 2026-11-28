@@ -1,0 +1,427 @@
+"""
+Analizador de bugs de flujos Genesys
+------------------------------------
+Pegás el link de la interacción, tocás «Analizar» y se abre un informe con
+todo lo que hizo el cliente: flujo por flujo, qué audio sonó y qué tecla marcó.
+"""
+import base64
+import json
+import os
+import re
+import sys
+import threading
+import traceback
+import webbrowser
+from datetime import datetime
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import genesys  # noqa: E402
+import informe  # noqa: E402
+import modelo  # noqa: E402
+
+CARPETA = Path(__file__).resolve().parent
+CARPETA_INFORMES = CARPETA / "informes"
+CARPETA_CRUDOS = CARPETA / "datos_crudos"
+CONFIG = Path(os.environ.get("APPDATA") or Path.home()) / "AnalizadorBugs" / "config.json"
+REGION_DEFECTO = "sae1.pure.cloud"
+HISTORIAL = CARPETA / "historial.json"
+CARPETA_VISIOS = CARPETA / "visios"
+
+
+# -------------------------------------------------------------- historial
+def leer_historial():
+    try:
+        return json.loads(HISTORIAL.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+
+
+def agregar_historial(entrada):
+    hist = [h for h in leer_historial() if h.get("conv") != entrada["conv"]]
+    hist.insert(0, entrada)
+    HISTORIAL.write_text(json.dumps(hist[:300], indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def quitar_historial(conv):
+    hist = [h for h in leer_historial() if h.get("conv") != conv]
+    HISTORIAL.write_text(json.dumps(hist, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+# ----------------------------------------------------------------- config
+def leer_config():
+    try:
+        return json.loads(CONFIG.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def guardar_config(cfg):
+    CONFIG.parent.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+
+
+# ------------------------------------------------------------ análisis
+def analizar(link, cfg, avisar, log):
+    conv = genesys.extraer_conversation_id(link)
+    log(f"ConversationId: {conv}", "ok")
+    g = genesys.Genesys(cfg["client_id"], cfg["client_secret"], cfg.get("region") or REGION_DEFECTO, log=log)
+
+    avisar("Conectando con Genesys…")
+    g.login()
+    log("Login OK ✓", "ok")
+
+    avisar("Buscando los flujos de la conversación…")
+    instancias = g.buscar_flujos(conv)
+    if not instancias:
+        raise genesys.ErrorGenesys(
+            "No encontré flujos para esta conversación.\n\n"
+            "Posibles motivos:\n• Pasaron más de 10 días (Genesys borra el historial).\n"
+            "• El flujo está en una división que el OAuth no tiene asignada (hoy: UAT).\n"
+            "• El flujo no tiene activado el guardado de datos de ejecución.")
+
+    log(f"Se encontraron {len(instancias)} flujos:", "ok")
+    for inst in instancias:
+        error = inst.get("flowErrorReason") if inst.get("flowErrorReason") not in (None, "", "NONE") else ""
+        log(f"   • {inst.get('flowName')}  v{inst.get('flowVersion')}  "
+            f"({(inst.get('startDateTime') or '')[11:19]} UTC)" + (f"  ⚠ {error}" if error else ""))
+    crudos = CARPETA_CRUDOS / conv
+    crudos.mkdir(parents=True, exist_ok=True)
+    registros = []
+    for n, inst in enumerate(instancias, 1):
+        nombre = inst.get("flowName") or inst.get("id")
+        avisar(f"Leyendo flujo {n} de {len(instancias)}: {nombre}")
+        datos = g.datos_ejecucion(inst["id"])
+        registro = {"instancia": inst, "datos": datos}
+        (crudos / f"{n:02d}_{_seguro(nombre)}.json").write_text(
+            json.dumps(registro, indent=2, ensure_ascii=False), encoding="utf-8")
+        registros.append(registro)
+
+    avisar("Ordenando lo que pasó en la llamada…")
+    m = modelo.construir(registros, conv)
+    for f in m["flujos"]:
+        visibles = [p for p in m["pasos"] if p["f"] == f["i"] and not p.get("oculto")]
+        log(f"   {f['corto']}: {f['n_acciones']} acciones, {len(visibles)} pasos, teclas: "
+            f"{', '.join(f['teclas']) if f['teclas'] else '(ninguna)'}  [salida {f['salida']}]", "ok")
+        for p in visibles:
+            if p["tipo"] in ("tecla", "sinrespuesta", "transfer", "datos") or p["problema"]:
+                extra = p.get("valor") or p.get("destino") or p.get("resultado") or ""
+                log(f"     {p['hora']}  {p['titulo'][:40]:<40} {extra}", "err" if p["problema"] else "")
+    for x in m["problemas"]:
+        log(f"   ⚠ {x['texto']}", "err")
+    log(f"   Final: {m['llamada']['final']}", "ok")
+
+    avisar("Buscando el texto de los audios…")
+    textos = {}
+    codigos = sorted({a["codigo"] for p in m["pasos"] for lista in (p.get("audios"), p.get("pidio"))
+                      for a in (lista or []) if a.get("t") == "prompt"})
+    for n, codigo in enumerate(codigos, 1):
+        avisar(f"Buscando el texto de los audios… ({n} de {len(codigos)})")
+        texto = g.texto_prompt(codigo)
+        if texto:
+            textos[codigo] = texto
+        log(f"   {codigo}: {texto[:80] or '(sin texto)'}")
+
+    visios = buscar_visios(m, log)
+
+    avisar("Armando el informe…")
+    html = informe.generar(m, textos, link.strip(), g.region, visios)
+    CARPETA_INFORMES.mkdir(exist_ok=True)
+    archivo = CARPETA_INFORMES / f"recorrido_{conv[:8]}_{datetime.now():%Y%m%d_%H%M}.html"
+    archivo.write_text(html, encoding="utf-8")
+    log(f"Datos crudos guardados en: {crudos}")
+    log(f"Informe listo: {archivo}", "ok")
+    agregar_historial({
+        "fecha": datetime.now().strftime("%d/%m/%Y %H:%M"),
+        "conv": conv,
+        "link": link.strip(),
+        "recorrido": " → ".join(f["corto"] for f in m["flujos"]),
+        "teclas": ", ".join(t for f in m["flujos"] for t in f["teclas"]),
+        "errores": len(m["problemas"]),
+        "informe": str(archivo),
+    })
+    return archivo
+
+
+def buscar_visios(m, log):
+    """PDF de la carpeta «visios» cuyo nombre contiene el nombre de un flujo de la llamada."""
+    CARPETA_VISIOS.mkdir(exist_ok=True)
+    norm = lambda t: re.sub(r"[^A-Z0-9]", "", str(t).upper())
+    nombres = sorted({f["nombre"] for f in m["flujos"]}, key=len, reverse=True)
+    elegidos = {}
+    for pdf in sorted(CARPETA_VISIOS.glob("*.pdf")):
+        n = next((x for x in nombres if norm(x) in norm(pdf.stem)), None)
+        if n and n not in elegidos:
+            elegidos[n] = pdf
+    lista = []
+    for n, pdf in elegidos.items():
+        lista.append({"archivo": pdf.name, "b64": base64.b64encode(pdf.read_bytes()).decode("ascii")})
+        log(f"   Visio de {n}: {pdf.name}", "ok")
+    if not lista:
+        log("   (no hay Visios en la carpeta «visios» para estos flujos; los podés cargar desde el informe)")
+    return lista
+
+
+def _seguro(texto):
+    return re.sub(r"[^A-Za-z0-9_-]+", "_", str(texto))[:60]
+
+
+# ------------------------------------------------------------------- UI
+class App:
+    def __init__(self, root):
+        self.root = root
+        root.title("Analizador de bugs · Genesys")
+        root.geometry("880x820")
+        root.minsize(640, 640)
+        root.configure(bg="#f4f5f9")
+
+        est = ttk.Style()
+        try:
+            est.theme_use("vista" if sys.platform == "win32" else "clam")
+        except tk.TclError:
+            pass
+        est.configure("Grande.TButton", font=("Segoe UI", 12, "bold"), padding=(10, 8))
+        est.configure("Treeview", font=("Segoe UI", 9), rowheight=22)
+        est.configure("Treeview.Heading", font=("Segoe UI", 9, "bold"))
+
+        marco = tk.Frame(root, bg="#f4f5f9", padx=24, pady=20)
+        marco.pack(fill="both", expand=True)
+
+        tk.Label(marco, text="Analizador de bugs", font=("Segoe UI", 18, "bold"),
+                 bg="#f4f5f9", fg="#1e1b4b").pack(anchor="w")
+        tk.Label(marco, text="Pegá el link de la interacción y tocá «Analizar».",
+                 font=("Segoe UI", 10), bg="#f4f5f9", fg="#6b7085").pack(anchor="w", pady=(0, 12))
+
+        fila = tk.Frame(marco, bg="#f4f5f9")
+        fila.pack(fill="x")
+        self.link = ttk.Entry(fila, font=("Segoe UI", 11))
+        self.link.pack(side="left", fill="x", expand=True, ipady=5)
+        ttk.Button(fila, text="Pegar", command=self.pegar).pack(side="left", padx=(8, 0))
+        self.link.bind("<Return>", lambda e: self.iniciar())
+        self.link.focus()
+
+        self.boton = ttk.Button(marco, text="Analizar", style="Grande.TButton", command=self.iniciar)
+        self.boton.pack(fill="x", pady=(14, 8))
+
+        self.barra = ttk.Progressbar(marco, mode="indeterminate")
+        self.estado = tk.Label(marco, text="", font=("Segoe UI", 10), bg="#f4f5f9", fg="#4338ca")
+        self.estado.pack(anchor="w")
+
+        # ---- consola
+        cab = tk.Frame(marco, bg="#f4f5f9")
+        cab.pack(fill="x", pady=(10, 4))
+        tk.Label(cab, text="Consola", font=("Segoe UI", 10, "bold"), bg="#f4f5f9", fg="#1e1b4b").pack(side="left")
+        for texto, cmd in (("Limpiar", self.limpiar_log), ("Copiar", self.copiar_log)):
+            ttk.Button(cab, text=texto, command=cmd).pack(side="right", padx=(6, 0))
+        caja = tk.Frame(marco, bg="#11131c")
+        caja.pack(fill="both", expand=True)
+        self.consola = tk.Text(caja, bg="#11131c", fg="#d1d5db", insertbackground="#d1d5db",
+                               font=("Consolas", 9), relief="flat", padx=10, pady=8, wrap="word", height=10)
+        barra_scroll = ttk.Scrollbar(caja, command=self.consola.yview)
+        self.consola.configure(yscrollcommand=barra_scroll.set, state="disabled")
+        barra_scroll.pack(side="right", fill="y")
+        self.consola.pack(side="left", fill="both", expand=True)
+        for tag, color in (("ok", "#34d399"), ("err", "#f87171"), ("http", "#6b7280"),
+                           ("titulo", "#a5b4fc"), ("hora", "#4b5563")):
+            self.consola.tag_configure(tag, foreground=color)
+        self.log("Listo para analizar. Pegá un link y tocá «Analizar».", "titulo")
+
+        # ---- historial
+        cab_h = tk.Frame(marco, bg="#f4f5f9")
+        cab_h.pack(fill="x", pady=(12, 4))
+        tk.Label(cab_h, text="Historial de conversaciones analizadas", font=("Segoe UI", 10, "bold"),
+                 bg="#f4f5f9", fg="#1e1b4b").pack(side="left")
+        for texto, cmd in (("Quitar", self.h_quitar), ("Copiar ID", self.h_copiar),
+                           ("Volver a analizar", self.h_reanalizar), ("Abrir informe", self.h_abrir)):
+            ttk.Button(cab_h, text=texto, command=cmd).pack(side="right", padx=(6, 0))
+        caja_h = tk.Frame(marco, bg="#f4f5f9")
+        caja_h.pack(fill="both", expand=True)
+        cols = ("fecha", "conv", "recorrido", "teclas", "err")
+        self.hist = ttk.Treeview(caja_h, columns=cols, show="headings", height=7, selectmode="browse")
+        for col, titulo, ancho, estira in (("fecha", "Fecha", 105, False), ("conv", "ConversationId", 245, False),
+                                           ("recorrido", "Recorrido", 220, True), ("teclas", "Teclas", 110, True),
+                                           ("err", "Err.", 36, False)):
+            self.hist.heading(col, text=titulo, anchor="w")
+            self.hist.column(col, width=ancho, minwidth=ancho if not estira else 60, stretch=estira, anchor="w")
+        self.hist.tag_configure("con_error", foreground="#dc2626")
+        sc_h = ttk.Scrollbar(caja_h, command=self.hist.yview)
+        self.hist.configure(yscrollcommand=sc_h.set)
+        sc_h.pack(side="right", fill="y")
+        self.hist.pack(side="left", fill="both", expand=True)
+        self.hist.bind("<Double-1>", lambda e: self.h_abrir())
+        self.cargar_historial()
+
+        abajo = tk.Frame(marco, bg="#f4f5f9")
+        abajo.pack(side="bottom", fill="x", pady=(8, 0), before=cab)
+        for texto, cmd in (("Cambiar credenciales", self.pedir_credenciales),
+                           ("Abrir carpeta de informes", self.abrir_informes)):
+            l = tk.Label(abajo, text=texto, font=("Segoe UI", 9, "underline"), fg="#6b7085",
+                         bg="#f4f5f9", cursor="hand2")
+            l.pack(side="left", padx=(0, 16))
+            l.bind("<Button-1>", lambda e, c=cmd: c())
+
+        if not leer_config().get("client_secret"):
+            root.after(300, self.pedir_credenciales)
+
+    def pegar(self):
+        try:
+            texto = self.root.clipboard_get()
+        except tk.TclError:
+            return
+        self.link.delete(0, "end")
+        self.link.insert(0, texto.strip())
+
+    def abrir_informes(self):
+        CARPETA_INFORMES.mkdir(exist_ok=True)
+        webbrowser.open(CARPETA_INFORMES.as_uri())
+
+    def pedir_credenciales(self):
+        cfg = leer_config()
+        v = tk.Toplevel(self.root)
+        v.title("Credenciales de Genesys")
+        v.configure(bg="#f4f5f9", padx=20, pady=16)
+        v.transient(self.root)
+        v.grab_set()
+        tk.Label(v, text="Datos del OAuth client (se guardan solo en esta compu)",
+                 bg="#f4f5f9", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
+        campos = {}
+        for i, (clave, etiqueta, oculto) in enumerate((("client_id", "Client ID", False),
+                                                        ("client_secret", "Client Secret", True),
+                                                        ("region", "Región", False)), 1):
+            tk.Label(v, text=etiqueta, bg="#f4f5f9").grid(row=i, column=0, sticky="w", pady=4)
+            e = ttk.Entry(v, width=48, show="•" if oculto else "")
+            e.insert(0, cfg.get(clave) or (REGION_DEFECTO if clave == "region" else ""))
+            e.grid(row=i, column=1, pady=4, padx=(10, 0))
+            campos[clave] = e
+
+        def ok():
+            nuevo = {k: e.get().strip() for k, e in campos.items()}
+            if not nuevo["client_id"] or not nuevo["client_secret"]:
+                messagebox.showwarning("Faltan datos", "Completá el Client ID y el Client Secret.", parent=v)
+                return
+            guardar_config(nuevo)
+            v.destroy()
+
+        ttk.Button(v, text="Guardar", command=ok).grid(row=4, column=1, sticky="e", pady=(12, 0))
+        v.bind("<Return>", lambda e: ok())
+
+    # ---- historial
+    def cargar_historial(self):
+        self.hist.delete(*self.hist.get_children())
+        for h in leer_historial():
+            self.hist.insert("", "end", iid=h["conv"], tags=("con_error",) if h.get("errores") else (),
+                             values=(h.get("fecha", ""), h["conv"], h.get("recorrido", ""),
+                                     h.get("teclas", "") or "—", h.get("errores", 0) or ""))
+
+    def _seleccionado(self):
+        sel = self.hist.selection()
+        if not sel:
+            messagebox.showinfo("Historial", "Elegí primero una conversación del historial.")
+            return None
+        return next((h for h in leer_historial() if h["conv"] == sel[0]), None)
+
+    def h_abrir(self):
+        h = self._seleccionado()
+        if not h:
+            return
+        archivo = Path(h.get("informe", ""))
+        if archivo.is_file():
+            webbrowser.open(archivo.as_uri())
+        elif messagebox.askyesno("Informe borrado", "Ese informe ya no está en la carpeta. ¿Lo vuelvo a generar?"):
+            self.h_reanalizar()
+
+    def h_reanalizar(self):
+        h = self._seleccionado()
+        if h:
+            self.link.delete(0, "end")
+            self.link.insert(0, h.get("link") or h["conv"])
+            self.iniciar()
+
+    def h_copiar(self):
+        h = self._seleccionado()
+        if h:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(h["conv"])
+            self.estado.config(text="ConversationId copiado ✓")
+
+    def h_quitar(self):
+        h = self._seleccionado()
+        if h:
+            quitar_historial(h["conv"])
+            self.cargar_historial()
+
+    def avisar(self, texto):
+        self.root.after(0, lambda: self.estado.config(text=texto))
+        self.log(texto, "titulo")
+
+    def log(self, texto, tipo=""):
+        def escribir():
+            self.consola.configure(state="normal")
+            self.consola.insert("end", datetime.now().strftime("%H:%M:%S  "), "hora")
+            self.consola.insert("end", texto + "\n", tipo)
+            self.consola.see("end")
+            self.consola.configure(state="disabled")
+        self.root.after(0, escribir)
+
+    def limpiar_log(self):
+        self.consola.configure(state="normal")
+        self.consola.delete("1.0", "end")
+        self.consola.configure(state="disabled")
+
+    def copiar_log(self):
+        self.root.clipboard_clear()
+        self.root.clipboard_append(self.consola.get("1.0", "end"))
+        self.estado.config(text="Consola copiada ✓")
+
+    def iniciar(self):
+        link = self.link.get().strip()
+        if not link:
+            messagebox.showinfo("Falta el link", "Pegá primero el link de la interacción.")
+            return
+        cfg = leer_config()
+        if not cfg.get("client_secret"):
+            self.pedir_credenciales()
+            return
+        self.boton.state(["disabled"])
+        self.barra.pack(fill="x", pady=(0, 6), before=self.estado)
+        self.barra.start(12)
+        threading.Thread(target=self._trabajar, args=(link, cfg), daemon=True).start()
+
+    def _trabajar(self, link, cfg):
+        try:
+            self.log("─" * 60, "hora")
+            archivo = analizar(link, cfg, self.avisar, self.log)
+            self.root.after(0, lambda: self._listo(archivo))
+        except genesys.ErrorGenesys as e:
+            self.root.after(0, lambda: self._fallo(str(e)))
+        except Exception:  # error inesperado: lo dejamos guardado para revisarlo
+            CARPETA_INFORMES.mkdir(exist_ok=True)
+            (CARPETA_INFORMES / "ultimo_error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+            self.log(traceback.format_exc(), "err")
+            self.root.after(0, lambda: self._fallo(
+                "Ocurrió un error inesperado. Quedó guardado en informes/ultimo_error.txt"))
+
+    def _terminar(self):
+        self.barra.stop()
+        self.barra.pack_forget()
+        self.boton.state(["!disabled"])
+
+    def _listo(self, archivo):
+        self._terminar()
+        self.cargar_historial()
+        self.estado.config(text=f"Listo ✓  {archivo.name}")
+        webbrowser.open(archivo.as_uri())
+
+    def _fallo(self, msg):
+        self._terminar()
+        self.log("ERROR: " + msg, "err")
+        self.estado.config(text="")
+        messagebox.showerror("No se pudo analizar", msg)
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    App(root)
+    root.mainloop()

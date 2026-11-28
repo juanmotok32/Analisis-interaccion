@@ -1,0 +1,60 @@
+ANALIZADOR DE BUGS DE FLUJOS GENESYS
+====================================
+
+QUÉ HACE
+  Le pegás el link de una interacción y te arma un informe con el recorrido
+  de la llamada: por qué flujos pasó, qué audios sonaron y qué teclas marcó
+  el cliente, con horarios. El informe se abre solo en el navegador.
+
+INSTALACIÓN (una sola vez)
+  1. Instalá Python desde https://www.python.org/downloads/
+     IMPORTANTE: en la primera pantalla del instalador tildá "Add Python to PATH".
+  2. Copiá esta carpeta donde quieras (por ejemplo, al Escritorio).
+  No hay que instalar nada más.
+
+USO
+  1. Doble clic en  analizar_bug.bat
+  2. La primera vez te pide el Client ID y el Client Secret del OAuth
+     (InteraxaPS_Archy_log). Quedan guardados solo en tu compu.
+  3. Pegá el link de la interacción (botón "Pegar") y tocá "Analizar".
+  4. En unos segundos se abre el informe ("Línea de vida"):
+       - Arriba, la barra con cada flujo según cuánto duró y las teclas que
+         marcó el cliente. Tocá un flujo o una tecla para ver el detalle.
+       - Abajo, el flujo elegido en tres columnas: lo que escuchó, lo que
+         marcó y lo que hizo el sistema. Tocá cualquier fila para ver todo.
+       - Pestañas: Variables, Marcas, Datos del participante, Pasos técnicos.
+       - La lupa busca en toda la llamada (teclas, prompts, textos de los
+         audios, variables, marcas) y te lleva directo al dato.
+       - "Copiar resumen": copia el recorrido en texto para tu registro de bugs.
+       - "Abrir en Genesys": vuelve a la interacción original.
+
+VISIO DEL FLUJO (camino dibujado)
+  - En el informe, tocá "Cargar Visio (PDF)" (arriba a la derecha) y elegí el
+    PDF del Visio de un flujo. También podés arrastrar el PDF a la página.
+  - El PDF se asigna al flujo por el nombre del archivo: tiene que contener
+    el nombre del flujo, por ejemplo UFC_AR_INB_MSV_HOGAR.pdf.
+  - Si el PDF tiene varias páginas, se unen en un solo dibujo con una flecha
+    desde la caja donde continúa (por ejemplo "No ingreso de opción").
+  - Se marca en verde por dónde pasó la llamada, con el número de orden;
+    "Marcó 3" sobre la opción que eligió el cliente; en rojo donde no marcó.
+  - Con "Paso siguiente" el diagrama se mueve solo a cada paso. Se puede
+    acercar, alejar y arrastrar con el mouse.
+  - "No aparece en el Visio": cosas que pasaron en la llamada pero no tienen
+    caja en el Visio. Sirve para encontrar diferencias entre Visio y flujo.
+  - Si guardás los PDF en la carpeta "visios", se cargan solos en cada
+    informe de una llamada que pase por ese flujo.
+
+CARPETAS
+  informes/       los informes HTML que se van generando (los podés borrar).
+  visios/         los PDF de los Visio que se cargan solos en los informes.
+  lib/            el lector de PDF que usa el informe (no borrar).
+  historial.json  la lista de conversaciones ya analizadas (se ve abajo
+                  en la ventana). Doble clic en una fila abre su informe.
+  datos_crudos/   los datos originales que devuelve Genesys, por si algo
+                  sale raro y hay que revisarlo.
+
+SI ALGO FALLA
+  - "No encontré flujos": pasaron más de 10 días (Genesys borra el historial),
+    o el flujo está en una división que el OAuth no tiene (hoy solo UAT).
+  - "Sin permiso (403)": falta un permiso en el rol del OAuth o una división.
+  - Error inesperado: queda guardado en informes/ultimo_error.txt
