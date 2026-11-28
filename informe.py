@@ -142,6 +142,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .v-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
 .v-marco{height:72vh;overflow:auto;border:1px solid #e3e7ef;border-radius:12px;background:#f6f7fa;cursor:grab}
 .v-marco.mov{cursor:grabbing}
+.v-pct{display:inline-block;min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums;color:#4b5563}
 .v-escala{position:relative}
 .v-lienzo{position:absolute;left:0;top:0;transform-origin:0 0}
 .v-lienzo img{position:absolute;display:block;background:#fff;outline:1px solid #dde2ea;user-select:none;-webkit-user-drag:none}
@@ -515,7 +516,7 @@ function visioHTML() {
   const r = recorrido(v, S.d3.flujo), z = VZ.zoom || 0.3, tot = r.numerados.length;
   const otraPasada = F.map((g, i) => [g, i]).filter(([g, i]) => g.nombre === f.nombre && i !== S.d3.flujo);
   let h = `<div class="v-barra"><span><b>${esc(v.archivo)}</b>${v.paginas.length > 1 ? `, ${v.paginas.length} páginas unidas` : ""}</span>
-   <span class="v-grupo"><button data-a="vzoom" data-v="-1" aria-label="Alejar">−</button><button data-a="vzoom" data-v="0">Ajustar</button><button data-a="vzoom" data-v="1" aria-label="Acercar">+</button></span>
+   <span class="v-grupo"><button data-a="vzoom" data-v="-1" aria-label="Alejar" title="Ctrl −">−</button><button data-a="vzoom" data-v="0" title="Ctrl 0">Ajustar</button><span class="v-pct" title="Ctrl + / Ctrl − / Ctrl + rueda del mouse">${Math.round(z * 100)}%</span><button data-a="vzoom" data-v="1" aria-label="Acercar" title="Ctrl +">+</button></span>
    <span class="v-grupo"><button data-a="vpaso" data-v="-1">Paso anterior</button><span>${VZ.paso >= 0 ? `Paso ${VZ.paso + 1} de ${tot}` : `${tot} pasos`}</span><button data-a="vpaso" data-v="1">Paso siguiente</button></span>
    <span class="v-ley"><i class="l-paso"></i>Pasó <i class="l-eleg"></i>Marcó acá <i class="l-sono"></i>Sonó como opción <i class="l-no"></i>No marcó</span>
    <span class="v-grupo"><button data-a="vcargar">Cambiar PDF</button><button data-a="vquitar">Quitar</button></span></div>`;
@@ -540,11 +541,19 @@ function aplicarZoom(centro) {
   const marco = raiz.querySelector(".v-marco"), v = VIS[F[S.d3.flujo].nombre]; if (!marco || !v) return;
   const esc0 = raiz.querySelector(".v-escala"), l = raiz.querySelector(".v-lienzo");
   if (!VZ.zoom) VZ.zoom = Math.min(1, (marco.clientWidth - 24) / v.W);
-  const z = VZ.zoom, cx = centro ? (marco.scrollLeft + marco.clientWidth / 2) / (centro.z) : null, cy = centro ? (marco.scrollTop + marco.clientHeight / 2) / (centro.z) : null;
+  const ax = centro && centro.x != null ? centro.x : marco.clientWidth / 2, ay = centro && centro.y != null ? centro.y : marco.clientHeight / 2;
+  const z = VZ.zoom, cx = centro ? (marco.scrollLeft + ax) / centro.z : null, cy = centro ? (marco.scrollTop + ay) / centro.z : null;
   esc0.style.width = v.W * z + "px"; esc0.style.height = v.H * z + "px"; l.style.transform = `scale(${z})`; l.style.setProperty("--z", z);
   l.querySelectorAll("path").forEach(p => { p.setAttribute("stroke-width", 4 / z); p.setAttribute("stroke-dasharray", `${14 / z} ${9 / z}`); });
   l.querySelectorAll("circle").forEach(c => c.setAttribute("r", 7 / z));
-  if (centro) { marco.scrollLeft = cx * z - marco.clientWidth / 2; marco.scrollTop = cy * z - marco.clientHeight / 2; }
+  if (centro) { marco.scrollLeft = cx * z - ax; marco.scrollTop = cy * z - ay; }
+  const pct = raiz.querySelector(".v-pct"); if (pct) pct.textContent = Math.round(z * 100) + "%";
+}
+function zoomMapa(factor, x, y) {   // factor 0 = ajustar a la ventana
+  const old = VZ.zoom;
+  if (!factor) { VZ.zoom = null; aplicarZoom(); return; }
+  VZ.zoom = Math.min(4, Math.max(0.08, old * factor));
+  if (VZ.zoom !== old) aplicarZoom({z: old, x, y});
 }
 function irAPaso() {
   const v = VIS[F[S.d3.flujo].nombre], marco = raiz.querySelector(".v-marco"); if (!v || !marco || VZ.paso < 0) return;
@@ -588,12 +597,32 @@ document.addEventListener("click", e => {
   if (a === "vquitar") { if (vi) vi.paginas.forEach(p => URL.revokeObjectURL(p.url)); delete VIS[F[S.d3.flujo].nombre]; VZ.paso = -1; render(); return; }
   if (!vi) return;
   const r = recorrido(vi, S.d3.flujo);
-  if (a === "vzoom") { const old = VZ.zoom; VZ.zoom = v === 0 ? null : Math.min(3, Math.max(0.1, VZ.zoom * (v > 0 ? 1.3 : 1 / 1.3))); aplicarZoom(v === 0 ? null : {z: old}); return; }
+  if (a === "vzoom") { zoomMapa(v === 0 ? 0 : v > 0 ? 1.25 : 1 / 1.25); return; }
   if (a === "vpaso") { const n = r.numerados.length; if (!n) return; VZ.paso = VZ.paso < 0 ? (v > 0 ? 0 : n - 1) : (VZ.paso + v + n) % n; render(); irAPaso(); return; }
   if (a === "vir") { VZ.paso = v; render(); irAPaso(); return; }
   if (a === "vhit") { const x = r.lista[v]; if (x && x.n) { VZ.paso = r.numerados.indexOf(x); render(); irAPaso(); } return; }
   if (a === "vsin") { ir("p" + v); return; }
 }, true);
+(function atajosZoom() {   // con el Visio a la vista, el zoom del navegador se reemplaza por el del mapa
+  const marcoVisible = () => { const m = raiz.querySelector(".v-marco"); if (!m) return null; const r = m.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight ? m : null; };
+  window.addEventListener("keydown", e => {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key, c = e.code;
+    const mas = k === "+" || k === "=" || c === "NumpadAdd", menos = k === "-" || k === "_" || c === "NumpadSubtract", cero = k === "0" || c === "Numpad0";
+    if (!(mas || menos || cero) || !marcoVisible()) return;
+    e.preventDefault(); e.stopPropagation();
+    zoomMapa(cero ? 0 : mas ? 1.25 : 1 / 1.25);
+  }, {capture: true});
+  window.addEventListener("wheel", e => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    const m = marcoVisible(); if (!m) return;
+    e.preventDefault();                                   // frena el zoom de la página
+    const r = m.getBoundingClientRect(), dentro = e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+    const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+    const factor = Math.exp(-Math.max(-120, Math.min(120, d)) * 0.0022);
+    zoomMapa(factor, dentro ? e.clientX - r.left : undefined, dentro ? e.clientY - r.top : undefined);  // acerca hacia el puntero
+  }, {passive: false, capture: true});
+})();
 (function arrastrar() {   // mover el diagrama arrastrando con el mouse
   let s = null;
   document.addEventListener("mousedown", e => { const m = e.target.closest(".v-marco"); if (!m || e.target.closest(".vh")) return; s = {m, x: e.clientX, y: e.clientY, l: m.scrollLeft, t: m.scrollTop}; m.classList.add("mov"); e.preventDefault(); });
