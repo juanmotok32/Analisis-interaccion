@@ -87,6 +87,14 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .tabla td:first-child{white-space:nowrap}
 .tabla td{padding:7px 10px;border-bottom:1px solid rgba(0,0,0,.07);vertical-align:top;word-break:break-word}
 .tabla td.v{max-width:520px}
+.tabla tr.mod td{background:#eef8f1}
+.tabla tr.mod td:first-child{box-shadow:inset 4px 0 #2e9e5b}
+.tabla tr.mod .val{text-decoration:underline;text-decoration-color:#2e9e5b;text-decoration-thickness:2px;text-underline-offset:3px;font-weight:600}
+.tabla .antes{display:block;color:#6a7178;font-size:12px;margin-top:2px}
+.leyenda-mod{display:flex;align-items:center;gap:14px;margin:0 0 10px;font-size:13.5px;color:#4b5563}
+.leyenda-mod i{display:inline-block;width:14px;height:14px;border-radius:3px;background:#eef8f1;box-shadow:inset 3px 0 #2e9e5b;vertical-align:-2px;margin-right:6px}
+.leyenda-mod .chk{border:1px solid #cfd4da;background:#fff;border-radius:8px;padding:3px 10px;font-size:13.5px;color:#232a36}
+.leyenda-mod .chk[aria-pressed=true]{border-color:#2e9e5b;background:#eef8f1;color:#1d6b3e;font-weight:600}
 .vacio{color:#6a7178;padding:14px 0}
 
 /* =========== 3. LÍNEA DE VIDA =========== */
@@ -271,7 +279,7 @@ F.forEach(f=>f.c=COLOR[f.corto]||"#58606b");
 const KIND={tecla:"Marcó",sinrespuesta:"Sin respuesta",audio:"Escuchó",tarea:"Tarea",modulo:"Módulo común",datos:"Consulta a sistema",tabla:"Tabla de datos",transfer:"Transferencia",participante:"Datos del participante",tag:"External Tag",marca:"Marca",fin:"Fin del flujo",decision:"Decisión"};
 let Q="";
 const TX = __TEXTOS__, LINK = __LINK__, REGION = __REGION__;
-const S={d3:{flujo:0,tab:"flujo",sel:null,filtro:-1}};
+const S={d3:{flujo:0,tab:"flujo",sel:null,filtro:-1,soloMod:false}};
 
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function hl(s){s=String(s??"");if(!Q)return esc(s);const low=s.toLowerCase();let o="",i=0,j;while((j=low.indexOf(Q,i))>=0){o+=esc(s.slice(i,j))+"<mark>"+esc(s.slice(j,j+Q.length))+"</mark>";i=j+Q.length}return o+esc(s.slice(i))}
@@ -312,13 +320,25 @@ VARS.forEach((v,i)=>{v.i=i;v._s=[v.nombre,v.valor,v.origen,v.ruta,F[v.f].nombre]
 MAR.forEach((m,i)=>{m.i=i;m._s=[m.codigo,m.ruta,F[m.f].nombre,m.hora].join(" ").toLowerCase()});
 PART.forEach((d,i)=>{d.i=i;d._s=[d.nombre,d.valor,d.accion,F[d.f].nombre].join(" ").toLowerCase()});
 const ok=x=>!Q||x._s.includes(Q);
-const okF=x=>ok(x)&&(S.d3.filtro<0||x.f===S.d3.filtro);
+const okF=x=>ok(x)&&(S.d3.filtro<0||x.f===S.d3.filtro)&&(!S.d3.soloMod||x.mod);
+(function marcarCambios(){
+ // Variables: cada flujo tiene las suyas. Los valores con que arranca el flujo (o el módulo) no son cambios;
+ // sí lo es cada vez que una acción le pone un valor nuevo o distinto al que tenía.
+ const INICIO=new Set(["Inicio del flujo","Entrada del módulo"]),ult={};
+ [...VARS].sort((a,b)=>(a.ms||0)-(b.ms||0)||a.i-b.i).forEach(v=>{const k=v.f+"|"+v.nombre,ant=ult[k];
+  if(!INICIO.has(v.origen)&&ant!==v.valor){v.mod=true;v.antes=ant}ult[k]=v.valor});
+ // Datos del participante: viajan con la llamada entre flujos; cuenta cuando un flujo guarda un valor nuevo
+ const ultP={};
+ [...PART].sort((a,b)=>(a.ms||0)-(b.ms||0)||a.i-b.i).forEach(d=>{const ant=ultP[d.nombre];
+  if(d.accion==="Guardó"&&ant!==d.valor){d.mod=true;d.antes=ant}ultP[d.nombre]=d.valor});
+})();
+const antesHtml=x=>x.mod?(x.antes===undefined?`<small class="antes">nuevo</small>`:`<small class="antes">antes: ${hl(String(x.antes).slice(0,120))}</small>`):"";
 
-function filtroFlujos(lista,que){const f=S.d3.filtro,n=i=>lista.filter(x=>x.f===i&&ok(x)).length;
- return `<div class="filtro"><span>Ver ${que} de:</span><button aria-pressed="${f<0}" data-a="d3filtro" data-v="-1">Todos los flujos <small>${lista.filter(ok).length}</small></button>${F.map((g,i)=>`<button aria-pressed="${f===i}" data-a="d3filtro" data-v="${i}" style="--c:${g.c}" ${n(i)?"":"disabled"}><i></i>${i+1}. ${esc(g.corto)} <small>${n(i)}</small></button>`).join("")}</div>`}
-function tablaVars(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Variable</th><th>Valor</th><th>De dónde sale</th></tr></thead><tbody>${VARS.filter(okF).map(v=>`<tr data-k="v${v.i}"><td>${v.hora}</td><td>${hl(F[v.f].corto)}</td><td>${hl(v.nombre)}</td><td class="v">${hl(v.valor)}</td><td>${hl(v.origen)}</td></tr>`).join("")||'<tr><td colspan="5" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
+function filtroFlujos(lista,que){const f=S.d3.filtro,n=i=>lista.filter(x=>x.f===i&&ok(x)&&(!S.d3.soloMod||x.mod)).length,cambios=lista.some(x=>x.mod);
+ return `<div class="filtro"><span>Ver ${que} de:</span><button aria-pressed="${f<0}" data-a="d3filtro" data-v="-1">Todos los flujos <small>${lista.filter(x=>ok(x)&&(!S.d3.soloMod||x.mod)).length}</small></button>${F.map((g,i)=>`<button aria-pressed="${f===i}" data-a="d3filtro" data-v="${i}" style="--c:${g.c}" ${n(i)?"":"disabled"}><i></i>${i+1}. ${esc(g.corto)} <small>${n(i)}</small></button>`).join("")}</div>`+(cambios?`<div class="leyenda-mod"><span><i></i>En verde: el flujo cambió el valor (abajo, el valor que tenía antes)</span><button class="chk" data-a="d3solomod" aria-pressed="${S.d3.soloMod}">${S.d3.soloMod?"☑":"☐"} Ver solo los que cambiaron</button></div>`:"")}
+function tablaVars(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Variable</th><th>Valor</th><th>De dónde sale</th></tr></thead><tbody>${VARS.filter(okF).map(v=>`<tr data-k="v${v.i}" class="${v.mod?"mod":""}" ${v.mod?'title="Este flujo cambió el valor"':""}><td>${v.hora}</td><td>${hl(F[v.f].corto)}</td><td>${hl(v.nombre)}</td><td class="v"><span class="val">${hl(v.valor)}</span>${antesHtml(v)}</td><td>${hl(v.origen)}</td></tr>`).join("")||'<tr><td colspan="5" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
 function tablaMarcas(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Marca</th><th>Dónde</th></tr></thead><tbody>${MAR.filter(okF).map(m=>`<tr data-k="m${m.i}"><td>${m.hora}</td><td>${hl(F[m.f].corto)}</td><td><b>${hl(m.codigo)}</b></td><td>${hl(m.ruta)}</td></tr>`).join("")||'<tr><td colspan="4" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
-function tablaPart(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Qué hizo</th><th>Dato</th><th>Valor</th></tr></thead><tbody>${PART.filter(okF).map(d=>`<tr data-k="d${d.i}"><td>${d.hora}</td><td>${hl(F[d.f].corto)}</td><td>${d.accion}</td><td>${hl(d.nombre)}</td><td class="v">${hl(d.valor)}</td></tr>`).join("")||'<tr><td colspan="5" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
+function tablaPart(){return `<table class="tabla"><thead><tr><th>Hora</th><th>Flujo</th><th>Qué hizo</th><th>Dato</th><th>Valor</th></tr></thead><tbody>${PART.filter(okF).map(d=>`<tr data-k="d${d.i}" class="${d.mod?"mod":""}" ${d.mod?'title="Este flujo cambió el valor"':""}><td>${d.hora}</td><td>${hl(F[d.f].corto)}</td><td>${d.accion}</td><td>${hl(d.nombre)}</td><td class="v"><span class="val">${hl(d.valor)}</span>${antesHtml(d)}</td></tr>`).join("")||'<tr><td colspan="5" class="vacio">Nada coincide con la búsqueda.</td></tr>'}</tbody></table>`}
 const notas=()=>`<ul>${M.notas.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`;
 const resumenFrase=()=>`El ${L.fecha} a las ${L.inicio.slice(0,5)} llamó el <b>${esc(L.ani)}</b>. Pasó por <b>${F.length} flujos</b> en ${fmtDur(L.duracion_s)}, marcó <b>${L.n_teclas} veces</b> y la llamada terminó porque <b>${esc(L.final.replace("El cliente cortó","el cliente cortó"))}</b>, después de escuchar el último menú tres veces sin responder.`;
 
@@ -385,6 +405,7 @@ document.addEventListener("click",e=>{
  if(a==="d3pin"&&window.AUD)AUD.irA(byId[+v].ms,false);
  if(a==="d3tab")S.d3.tab=v;
  if(a==="d3filtro")S.d3.filtro=+v;
+ if(a==="d3solomod")S.d3.soloMod=!S.d3.soloMod;
  if(a==="d3item")S.d3.sel=S.d3.sel===+v?null:+v;
  const y=window.scrollY;render();window.scrollTo(0,y);
 });
