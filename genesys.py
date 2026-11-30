@@ -222,12 +222,39 @@ class Genesys:
         return texto
 
 
+NOMBRES_PERMISOS = {
+    "analytics:conversationDetail:view": "Analytics > Conversation Detail > View",
+    "conversation:communication:view": "Conversation > Communication > View",
+    "recording:recording:view": "Recording > Recording > View",
+    "recording:recordingSegment:view": "Recording > Recording Segment > View",
+    "architect:flowInstance:view": "Architect > Flow Instance > View",
+    "architect:flowInstance:search": "Architect > Flow Instance > Search",
+    "architect:flowInstanceExecutionData:view": "Architect > Flow Instance Execution Data > View",
+    "architect:prompt:view": "Architect > Prompt > View",
+}
+
+
+def _motivo_403(detalle):
+    """Traduce la respuesta de Genesys a qué permiso o división falta, en una línea."""
+    try:
+        cuerpo = json.loads(detalle)
+    except ValueError:
+        cuerpo = {}
+    msg = str(cuerpo.get("message") or detalle)
+    perms = re.findall(r"[a-zA-Z]+:[a-zA-Z]+:[a-zA-Z]+", msg)
+    if perms:
+        return "falta el permiso " + ", ".join(NOMBRES_PERMISOS.get(x, x) for x in perms)
+    if "division" in msg.lower() or "division" in str(cuerpo.get("code", "")).lower():
+        return "el rol no tiene la división de esta conversación (agregala en la pestaña Roles del OAuth)"
+    return msg[:200]
+
+
 def _error_http(codigo, detalle, url):
     if codigo == 401:
         return ErrorGenesys("Genesys rechazó el acceso (401). El token o las credenciales no son válidos.")
     if codigo == 403:
-        return ErrorGenesys("Sin permiso (403). Al rol del OAuth le falta un permiso o la división "
-                            "del flujo no está asignada (hoy solo tiene UAT).\n\n" + detalle)
+        ruta = urllib.parse.urlparse(url).path
+        return ErrorGenesys(f"Sin permiso (403): {_motivo_403(detalle)}. [{ruta}]\n\n" + detalle)
     if codigo == 404:
         return ErrorGenesys("No encontrado (404). Puede que los datos ya no existan "
                             "(Genesys los guarda 10 días).\n\n" + detalle)
