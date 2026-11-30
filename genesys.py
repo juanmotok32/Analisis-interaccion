@@ -5,6 +5,8 @@ Solo usa la biblioteca estándar de Python (no hay que instalar nada).
 import base64
 import json
 import re
+import http.client
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -64,6 +66,7 @@ class Genesys:
         self.api = f"https://api.{self.region}"
         self.token = None
         self._cache_prompts = {}
+        self.espera_api, self.espera_descarga = 20, 60   # segundos máximos esperando una respuesta
 
     # ------------------------------------------------------------------ HTTP
     def _http(self, metodo, url, cuerpo=None, headers=None, con_token=True, intentos=3, crudo=False, con_estado=False):
@@ -80,12 +83,15 @@ class Genesys:
         ruta = urllib.parse.urlparse(url)
         etiqueta = (f"{metodo} {ruta.path}" if ruta.netloc.startswith(("api.", "login."))
                     else f"{metodo} descarga de datos ({ruta.netloc.split('.')[0]})")
+        # tiempo máximo de espera: si Genesys no contesta, se corta y se reintenta (antes se quedaba colgado)
+        espera = self.espera_api if ruta.netloc.startswith(("api.", "login.")) else self.espera_descarga
+        intentos = max(intentos, 4)
         for intento in range(intentos):
             req = urllib.request.Request(url, data=data, method=metodo, headers=headers)
             t0 = time.time()
-            self.log(f"→ {etiqueta}", "http")
+            self.log(f"→ {etiqueta}" + (f"  (intento {intento + 1})" if intento else ""), "http")
             try:
-                with urllib.request.urlopen(req, timeout=120) as r:
+                with urllib.request.urlopen(req, timeout=espera) as r:
                     datos = r.read()
                     self.log(f"← {r.status}  {len(datos) / 1024:.1f} KB  {int((time.time() - t0) * 1000)} ms", "http")
                     if crudo:
@@ -96,11 +102,25 @@ class Genesys:
             except urllib.error.HTTPError as e:
                 detalle = e.read().decode("utf-8", "replace")[:500]
                 self.log(f"✗ {e.code}  {detalle[:200]}", "err")
-                if e.code == 429 and intento < intentos - 1:
-                    time.sleep(2 + intento * 2)
+                if e.code in (429, 502, 503, 504) and intento < intentos - 1:
+                    time.sleep(1 + intento * 2)
                     continue
                 raise _error_http(e.code, detalle, url)
+            except (ConnectionError, http.client.HTTPException) as e:   # cortó la conexión sin responder
+                self.log(f"✗ Genesys cortó la conexión ({e.__class__.__name__}), reintento", "err")
+                if intento < intentos - 1:
+                    time.sleep(1)
+                    continue
+                raise ErrorGenesys(f"Genesys cortó la conexión {intentos} veces ({etiqueta}). Probá de nuevo en un rato.")
+            except (TimeoutError, socket.timeout) as e:
+                self.log(f"✗ Genesys no respondió en {espera} s ({etiqueta}), reintento", "err")
+                if intento < intentos - 1:
+                    continue
+                raise ErrorGenesys(f"Genesys no respondió después de {intentos} intentos ({etiqueta}). Probá de nuevo en un rato.")
             except urllib.error.URLError as e:
+                if isinstance(e.reason, (TimeoutError, socket.timeout)) and intento < intentos - 1:
+                    self.log(f"✗ Genesys no respondió en {espera} s ({etiqueta}), reintento", "err")
+                    continue
                 self.log(f"✗ sin conexión: {e.reason}", "err")
                 if intento < intentos - 1:
                     time.sleep(2)

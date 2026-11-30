@@ -32,7 +32,7 @@ REGION_DEFECTO = "sae1.pure.cloud"
 HISTORIAL = CARPETA / "historial.json"
 CACHE_PROMPTS = CARPETA / "cache_prompts.json"   # el texto de los audios casi no cambia: se guarda 7 días
 DIAS_CACHE = 7
-HILOS = 10                                       # pedidos a Genesys en paralelo
+HILOS = 8                                        # pedidos a Genesys en paralelo
 CARPETA_VISIOS = CARPETA / "visios"
 
 
