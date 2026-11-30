@@ -146,6 +146,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .v-cuerpo{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px}
 .v-marco{height:72vh;overflow:auto;border:1px solid #e3e7ef;border-radius:12px;background:#f6f7fa;cursor:grab}
 .v-marco.mov{cursor:grabbing}
+.v-dec{margin-top:14px}.v-dec summary{cursor:pointer;font-weight:600;color:#3a4357}
 .v-pct{display:inline-block;min-width:3.2em;text-align:center;font-variant-numeric:tabular-nums;color:#4b5563}
 .v-escala{position:relative}
 .v-lienzo{position:absolute;left:0;top:0;transform-origin:0 0}
@@ -354,6 +355,13 @@ if (PDF_OK) {
 }
 const normTxt = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const normId = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+const VACIAS = new Set(["es", "is", "el", "la", "los", "las", "de", "del", "si", "no", "y", "o", "a", "en", "un", "una", "al", "con", "por", "para", "que", "tiene", "has", "the", "of", "valida", "validar", "check", "decision", "switch"]);
+const palabras = s => normTxt(String(s || "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")).split(" ").filter(w => w.length > 1 && !VACIAS.has(w));
+function parecido(nombre, b) {        // qué tanto se parece el nombre de la decisión al texto de la caja (0 a 1)
+  const a = palabras(nombre); if (!a.length || !a.some(w => w.length > 2)) return 0;
+  const t = b.pal || (b.pal = new Set(palabras(b.t))), pegado = b.cp.toLowerCase();
+  return a.filter(w => t.has(w) || (w.length > 3 && pegado.includes(w))).length / a.length;
+}
 function desdoblar(s) {            // Visio exporta algunas negritas con cada letra repetida: "UUNNOO" -> "UNO"
   if (s.length >= 6 && s.length % 2 === 0) {
     for (let i = 0; i < s.length; i += 2) if (s[i] !== s[i + 1]) return s;
@@ -447,7 +455,7 @@ function recorrido(v, fi) {          // cruza la llamada con las cajas del Visio
   if (v.cache[fi]) return v.cache[fi];
   const blocks = [];
   v.paginas.forEach((pg, pi) => pg.bloques.forEach(b => blocks.push({...b, pi, X: b.x + v.pos[pi].x, Y: b.y + v.pos[pi].y, up: b.t.toUpperCase(), cp: b.t.toUpperCase().replace(/\s+/g, ""), id: normId(b.t), nt: normTxt(b.t)})));
-  const hits = new Map(), sin = [], rank = {sono: 0, paso: 1, elegida: 3, no: 3};
+  const hits = new Map(), sin = [], decSin = [], rank = {sono: 0, paso: 1, elegida: 3, no: 3};
   const add = (b, ms, txt, kind, badge) => {
     let h = hits.get(b); if (!h) { h = {b, ev: [], kind, badges: []}; hits.set(b, h); }
     if (kind !== "sono") ultimo = b;
@@ -499,6 +507,13 @@ function recorrido(v, fi) {          // cruza la llamada con las cajas del Visio
       const bs = masCerca(porNombre(p.destino));
       bs.forEach(b => add(b, p.ms, `Transfiere a ${p.destino}`, "paso", "Transfiere"));
       if (!bs.length && p.destino && !tieneModTransfer) sin.push([p, `Transferencia a ${p.destino}`]);
+    } else if (p.tipo === "decision" || p.tipo === "tabla") {
+      const nombre = p.titulo || ""; if (!nombre || /^(decision|switch|data table lookup)$/i.test(nombre.trim())) continue;
+      let mejor = 0, cand = [];
+      for (const b of blocks) { const x = parecido(nombre, b) + (/\?/.test(b.t) ? 0.05 : 0); if (x > mejor + 1e-9) { mejor = x; cand = [b]; } else if (Math.abs(x - mejor) < 1e-9) cand.push(b); }
+      const res = p.resultado || "";
+      if (mejor >= 0.66) masCerca(cand).forEach(b => add(b, p.ms, `${p.tipo === "tabla" ? "Tabla" : "Decisión"} ${nombre}${res ? ": " + res : ""}`, "paso", res && p.tipo === "decision" ? res : ""));
+      else decSin.push([p, `${nombre}${res ? " → " + res : ""}`]);
     } else if (p.tipo === "modulo" || p.tipo === "datos") {
       masCerca(porNombre(p.titulo)).forEach(b => add(b, p.ms, `${p.tipo === "modulo" ? "Módulo" : "Consulta"} ${p.titulo}`, "paso"));
       // destino final que recibe el módulo (por ejemplo, Common.input_next_flow)
@@ -515,7 +530,7 @@ function recorrido(v, fi) {          // cruza la llamada con las cajas del Visio
   }
   const lista = [...hits.values()].map(h => ({...h, ms: Math.min(...h.ev.map(e => e.ms))})).sort((a, b) => a.ms - b.ms);
   let n = 0; lista.forEach(h => { if (h.kind !== "sono") h.n = ++n; });
-  return v.cache[fi] = {lista, sin, numerados: lista.filter(h => h.n)};
+  return v.cache[fi] = {lista, sin, decSin, numerados: lista.filter(h => h.n)};
 }
 const horaMs = ms => { const d = new Date(ms); return d.toLocaleTimeString("es-AR", {hour12: false}); };
 function visioHTML() {
@@ -548,7 +563,8 @@ function visioHTML() {
     return `<div class="vh ${x.kind} ${x.n && r.numerados[VZ.paso] === x ? "act" : ""}" data-a="vhit" data-v="${i}" style="left:${b.X - pad}px;top:${b.Y - pad}px;width:${b.w + pad * 2}px;height:${b.h + pad * 2}px" title="${esc(x.ev.map(e => horaMs(e.ms) + " " + e.txt).join("\n"))}">${x.n ? `<span class="num">${x.n}</span>` : ""}${x.badges.length ? `<span class="badge">${esc(x.badges.join(", "))}</span>` : ""}</div>`; }).join("");
   h += `<div class="v-cuerpo"><div class="v-marco"><div class="v-escala" style="width:${v.W * z}px;height:${v.H * z}px"><div class="v-lienzo" style="width:${v.W}px;height:${v.H}px;transform:scale(${z});--z:${z}">${lienzo}</div></div></div>
    <aside class="v-lado"><h4>Camino en el Visio</h4><ol>${r.numerados.map((x, i) => `<li class="${r.numerados[VZ.paso] === x ? "act" : ""} ${x.kind}"><button data-a="vir" data-v="${i}"><b>${x.n}.</b> ${esc(horaMs(x.ms))} ${esc([...new Set(x.ev.map(e => e.txt))].join(", "))}</button></li>`).join("") || "<li>No encontré cajas que coincidan.</li>"}</ol>
-   ${r.sin.length ? `<h4>No aparece en el Visio</h4><p class="nota">Pasó en la llamada pero no encontré su caja. Puede ser una diferencia entre el Visio y el flujo.</p><ul>${r.sin.map(([p, t]) => `<li><button data-a="vsin" data-v="${p.id}">${esc(p.hora)} ${esc(t)}</button></li>`).join("")}</ul>` : ""}</aside></div>${chips}`;
+   ${r.sin.length ? `<h4>No aparece en el Visio</h4><p class="nota">Pasó en la llamada pero no encontré su caja. Puede ser una diferencia entre el Visio y el flujo.</p><ul>${r.sin.map(([p, t]) => `<li><button data-a="vsin" data-v="${p.id}">${esc(p.hora)} ${esc(t)}</button></li>`).join("")}</ul>` : ""}
+   ${r.decSin.length ? `<details class="v-dec"><summary>Decisiones sin caja en el Visio (${r.decSin.length})</summary><p class="nota">Nombre que tiene la decisión en Architect y por dónde salió. Si una debería estar marcada, pasame su nombre y el texto del rombo.</p><ul>${r.decSin.map(([p, t]) => `<li><button data-a="vsin" data-v="${p.id}">${esc(p.hora)} ${esc(t)}</button></li>`).join("")}</ul></details>` : ""}</aside></div>${chips}`;
   return h;
 }
 function aplicarZoom(centro) {
