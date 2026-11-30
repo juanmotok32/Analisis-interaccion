@@ -91,7 +91,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 
 /* =========== 3. LÍNEA DE VIDA =========== */
 .d3{background:#eceff5;color:#232a36;font-family:"Nunito Sans",system-ui,sans-serif;min-height:100vh}
-.d3 .zona{max-width:1180px;margin:0 auto;padding:26px 22px 70px}
+.d3 .zona{max-width:none;margin:0;padding:26px clamp(16px,2.2vw,40px) 70px}
 .d3 .titulo{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px;margin-bottom:18px}
 .d3 .titulo h2{margin:0;font-size:26px;font-weight:700}
 .d3 .titulo span{color:#5c6577;font-size:15px}
@@ -119,7 +119,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .d3 .cabflujo span{color:#5c6577;font-size:14px}
 .d3 .cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .d3 .cols h4{margin:0 0 8px;font-size:15px;color:#5c6577;font-weight:600}
-.d3 .it{border:1px solid #e3e7ef;border-radius:10px;padding:9px 11px;margin-bottom:7px;cursor:pointer;font-size:14.5px;line-height:1.45}
+.d3 .it{border:1px solid #e3e7ef;border-radius:10px;padding:9px 11px;margin-bottom:7px;cursor:pointer;font-size:14.5px;line-height:1.45;text-align:justify;hyphens:auto}
 .d3 .it:hover{border-color:#b9c2d6}
 .d3 .it .h{font-size:12px;color:#7b8496;display:block}
 .d3 .it.k{border-color:#9fd2b8;background:#f0faf5}
@@ -188,7 +188,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 
 /* ---------- reproductor de la grabación ---------- */
 .aud{background:#eceff5;font-family:"Nunito Sans",system-ui,sans-serif;color:#232a36}
-.aud-in{max-width:1180px;margin:0 auto;padding:22px 22px 0}
+.aud-in{max-width:none;margin:0;padding:22px clamp(16px,2.2vw,40px) 0}
 .aud-caja{background:#fff;border-radius:18px;padding:16px 20px 14px;display:flex;gap:18px;align-items:center}
 .aud-play{flex:none;width:54px;height:54px;border-radius:50%;border:0;background:#3b2470;color:#fff;display:grid;place-items:center}
 .aud-play:hover{background:#2c1a57}.aud-play svg{width:22px;height:22px}
@@ -223,7 +223,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .dt-cuerpo section{min-width:0}.dt-cuerpo .ancho{grid-column:1/-1}
 .dt-cuerpo h3{font-size:16px;margin:18px 0 6px;padding-bottom:6px;border-bottom:1px solid #e3e6ec}
 .dt-kv{width:100%;border-collapse:collapse;font-size:14px}
-.dt-kv td{padding:5px 0;vertical-align:top;overflow-wrap:anywhere}.dt-kv td:first-child{font-weight:700;width:44%;padding-right:12px}
+.dt-kv td{padding:5px 0;text-align:justify;vertical-align:top;overflow-wrap:anywhere}.dt-kv td:first-child{font-weight:700;width:44%;padding-right:12px}
 .dt-kv small{display:block;color:#6a7178;font-weight:400}
 .dt-tab{width:100%;border-collapse:collapse;font-size:13.5px}
 .dt-tab th{text-align:left;color:#6a7178;font-weight:600;padding:5px 8px;border-bottom:1px solid #e3e6ec}
