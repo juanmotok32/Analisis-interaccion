@@ -1,5 +1,5 @@
-ANALIZADOR DE BUGS DE FLUJOS GENESYS
-====================================
+ANALIZADOR DE CONVERSACIONES DE GENESYS
+=======================================
 
 QUÉ HACE
   Le pegás el link de una interacción y te arma un informe con el recorrido

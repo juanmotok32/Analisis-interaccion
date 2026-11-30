@@ -1,5 +1,5 @@
 """
-Analizador de bugs de flujos Genesys
+Analizador de conversaciones de Genesys
 ------------------------------------
 Pegás el link de la interacción, tocás «Analizar» y se abre un informe con
 todo lo que hizo el cliente: flujo por flujo, qué audio sonó y qué tecla marcó.
@@ -287,7 +287,7 @@ def _seguro(texto):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("Analizador de bugs · Genesys")
+        root.title("Analizador de conversaciones · Genesys")
         root.geometry("880x820")
         root.minsize(640, 640)
         root.configure(bg="#f4f5f9")
@@ -304,7 +304,7 @@ class App:
         marco = tk.Frame(root, bg="#f4f5f9", padx=24, pady=20)
         marco.pack(fill="both", expand=True)
 
-        tk.Label(marco, text="Analizador de bugs", font=("Segoe UI", 18, "bold"),
+        tk.Label(marco, text="Analizador de conversaciones", font=("Segoe UI", 18, "bold"),
                  bg="#f4f5f9", fg="#1e1b4b").pack(anchor="w")
         tk.Label(marco, text="Pegá uno o varios links de interacción (o conversationId) y tocá «Analizar».",
                  font=("Segoe UI", 10), bg="#f4f5f9", fg="#6b7085").pack(anchor="w", pady=(0, 12))

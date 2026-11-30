@@ -1,6 +1,6 @@
 # Analisis-interaccion
 
-Analizador de bugs de flujos IVR de Genesys Cloud. Le pegás el link de una interacción y arma un informe HTML con el recorrido de la llamada: por qué flujos pasó, qué audios sonaron y qué teclas marcó el cliente, con horarios. También marca el camino sobre el Visio del flujo.
+Analizador de conversaciones de Genesys Cloud. Le pegás el link de una interacción y arma un informe HTML con el recorrido de la llamada: por qué flujos pasó, qué audios sonaron y qué teclas marcó el cliente, con horarios. También marca el camino sobre el Visio del flujo.
 
 ## Uso
 
