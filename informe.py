@@ -215,9 +215,15 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .d3 .pest .det-b:hover{background:#f1ecfa}
 
 /* ---------- ventana Details ---------- */
-#detalles{border:0;border-radius:16px;padding:0;width:min(1000px,94vw);max-height:88vh;box-shadow:0 24px 60px rgba(20,20,40,.3);font-family:"Nunito Sans",system-ui,sans-serif;color:#232a36}
-#detalles::backdrop{background:rgba(20,22,35,.45)}
-.dt-cab{position:sticky;top:0;background:#fff;display:flex;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid #eceef2;z-index:1}
+#detalles{position:fixed;inset:auto;margin:0;z-index:40;border:1px solid #d9dde6;border-radius:14px;padding:0;width:min(1000px,94vw);height:min(720px,86vh);min-width:380px;min-height:240px;max-width:98vw;max-height:96vh;overflow:hidden;background:#fff;box-shadow:0 24px 60px rgba(20,20,40,.28);font-family:"Nunito Sans",system-ui,sans-serif;color:#232a36}
+#detalles[open]{display:flex;flex-direction:column}
+.dt-scroll{flex:1;overflow:auto;min-height:0}
+.dt-tam{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;z-index:2;background:linear-gradient(135deg,transparent 0 45%,#b8bdc8 45% 52%,transparent 52% 64%,#b8bdc8 64% 71%,transparent 71%)}
+.dt-borde-d{position:absolute;top:0;right:0;width:6px;bottom:22px;cursor:ew-resize}
+.dt-borde-a{position:absolute;left:0;bottom:0;height:6px;right:22px;cursor:ns-resize}
+.dt-cab{flex:none;background:#fff;display:flex;align-items:center;gap:12px;padding:14px 22px;border-bottom:1px solid #eceef2;z-index:1;cursor:move;user-select:none}
+.dt-cab span{color:#6a7178;font-size:13px}.dt-cab .x{cursor:pointer}
+.dt-pista{font-size:12px;color:#8a909a;padding:0 22px 10px}
 .dt-cab h2{margin:0;font-size:19px}.dt-cab .x{margin-left:auto;border:0;background:#f1f2f6;border-radius:8px;width:34px;height:34px;font-size:18px}
 .dt-cuerpo{padding:6px 22px 22px;display:grid;grid-template-columns:1fr 1fr;gap:4px 34px}
 .dt-cuerpo section{min-width:0}.dt-cuerpo .ancho{grid-column:1/-1}
@@ -227,10 +233,13 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .dt-kv small{display:block;color:#6a7178;font-weight:400}
 .dt-tab{width:100%;border-collapse:collapse;font-size:13.5px}
 .dt-tab th{text-align:left;color:#6a7178;font-weight:600;padding:5px 8px;border-bottom:1px solid #e3e6ec}
-.dt-tab td{padding:5px 8px;border-bottom:1px solid #f0f1f4;vertical-align:top;overflow-wrap:anywhere}
+.dt-tab td{padding:5px 8px;border-bottom:1px solid #f0f1f4;vertical-align:top;overflow-wrap:break-word;word-break:normal}
+.dt-pd .dt-tab{table-layout:fixed}.dt-pd col.c1{width:150px}.dt-pd col.c2{width:32%}
+.dt-pd td:nth-child(-n+2){overflow-wrap:break-word}.dt-pd td:first-child{color:#6a7178;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dt-pd td:nth-child(3){overflow-wrap:anywhere}
 .dt-filtro{width:100%;height:34px;border:1px solid #cfd4da;border-radius:8px;padding:0 10px;font:inherit;margin:4px 0 8px}
 .dt-nota{font-size:13px;color:#8a5a00;background:#fff7e6;border-radius:8px;padding:8px 10px;margin:10px 0 0}
-.dt-pd{max-height:340px;overflow:auto}
+.dt-pd{overflow:visible}
 .dt-btn{display:inline-block;border:0;background:#3b2470;color:#fff;border-radius:8px;padding:6px 14px;font-size:14px;text-decoration:none;margin-top:8px}
 @media (max-width:760px){.dt-cuerpo{grid-template-columns:1fr}.aud-caja{flex-wrap:wrap}}
 </style></head>
@@ -849,14 +858,36 @@ function abrirDetalles() {
     h += grabacionHTML(G);
     pd = PART.filter(d => d.accion === "Guardó").map(d => [F[d.f].corto, d.nombre, d.valor]);
   }
-  h += `<section class="ancho"><h3>Participant Data (${pd.length})</h3><input class="dt-filtro" placeholder="Filtrar datos…" aria-label="Filtrar Participant Data"><div class="dt-pd"><table class="dt-tab"><thead><tr><th>Participante</th><th>Dato</th><th>Valor</th></tr></thead><tbody>${pd.map(([a, k, v]) => `<tr data-s="${esc((a + " " + k + " " + v).toLowerCase())}"><td>${esc(a)}</td><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") || '<tr><td colspan="3">Sin datos.</td></tr>'}</tbody></table></div></section>`;
+  h += `<section class="ancho"><h3>Participant Data (${pd.length})</h3><input class="dt-filtro" placeholder="Filtrar datos…" aria-label="Filtrar Participant Data"><div class="dt-pd"><table class="dt-tab"><colgroup><col class="c1"><col class="c2"><col></colgroup><thead><tr><th>Participante</th><th>Dato</th><th>Valor</th></tr></thead><tbody>${pd.map(([a, k, v]) => `<tr data-s="${esc((a + " " + k + " " + v).toLowerCase())}"><td>${esc(a)}</td><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") || '<tr><td colspan="3">Sin datos.</td></tr>'}</tbody></table></div></section>`;
   h += `<section class="ancho"><a class="dt-btn" href="${esc(LINK)}" target="_blank" rel="noopener">Abrir la interacción en Genesys ↗</a></section>`;
-  dlg.innerHTML = `<div class="dt-cab"><h2 id="dt-titulo">Details</h2><span>${esc(L.conversation_id)}</span><button class="x" aria-label="Cerrar">×</button></div><div class="dt-cuerpo">${h}</div>`;
+  dlg.innerHTML = `<div class="dt-cab" title="Arrastrá para mover"><h2 id="dt-titulo">Details</h2><span>${esc(L.conversation_id)}</span><button class="x" aria-label="Cerrar (Esc)">×</button></div><div class="dt-scroll"><div class="dt-cuerpo">${h}</div><div class="dt-pista">Arrastrá la barra de arriba para moverla, y los bordes o la esquina de abajo a la derecha para cambiar el tamaño.</div></div><div class="dt-borde-d" data-r="x"></div><div class="dt-borde-a" data-r="y"></div><div class="dt-tam" data-r="xy" title="Cambiar tamaño"></div>`;
   dlg.querySelector(".x").onclick = () => dlg.close();
-  dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
   dlg.querySelector(".dt-filtro").oninput = e => { const q = e.target.value.toLowerCase(); dlg.querySelectorAll(".dt-pd tr[data-s]").forEach(tr => tr.hidden = q && !tr.dataset.s.includes(q)); };
-  dlg.showModal();
+  if (!dlg.open) {
+    dlg.show();
+    let pos = null; try { pos = JSON.parse(localStorage.getItem("detalles_pos") || "null"); } catch (e) {}
+    if (pos && pos.w) { dlg.style.width = pos.w + "px"; dlg.style.height = pos.h + "px"; }
+    const r = dlg.getBoundingClientRect();
+    const x = pos ? pos.x : (innerWidth - r.width) / 2, y = pos ? pos.y : Math.max(16, (innerHeight - r.height) / 2);
+    dlg.style.left = Math.max(0, Math.min(innerWidth - 120, x)) + "px"; dlg.style.top = Math.max(0, Math.min(innerHeight - 60, y)) + "px";
+  }
+  dlg.querySelector(".x").focus();
 }
+(function ventanaDetalles() {   // mover arrastrando el título, cerrar con Esc y recordar tamaño y lugar
+  const dlg = document.getElementById("detalles"); let m = null;
+  const guardar = () => { if (!dlg.open) return; const r = dlg.getBoundingClientRect(); try { localStorage.setItem("detalles_pos", JSON.stringify({x: r.left, y: r.top, w: r.width, h: r.height})); } catch (e) {} };
+  let t = null;
+  dlg.addEventListener("mousedown", e => { const h = e.target.closest("[data-r]"); if (!h) return; const r = dlg.getBoundingClientRect(); t = {modo: h.dataset.r, x: e.clientX, y: e.clientY, w: r.width, h: r.height}; e.preventDefault(); e.stopPropagation(); }, true);
+  addEventListener("mousemove", e => { if (!t) return;
+    if (t.modo.includes("x")) dlg.style.width = Math.max(380, Math.min(innerWidth * .98, t.w + e.clientX - t.x)) + "px";
+    if (t.modo.includes("y")) dlg.style.height = Math.max(240, Math.min(innerHeight * .96, t.h + e.clientY - t.y)) + "px"; });
+  addEventListener("mouseup", () => { if (t) guardar(); t = null; });
+  dlg.addEventListener("mousedown", e => { const c = e.target.closest(".dt-cab"); if (!c || e.target.closest("button")) return; const r = dlg.getBoundingClientRect(); m = {dx: e.clientX - r.left, dy: e.clientY - r.top}; e.preventDefault(); });
+  addEventListener("mousemove", e => { if (!m) return; dlg.style.left = Math.max(-dlg.offsetWidth + 120, Math.min(innerWidth - 120, e.clientX - m.dx)) + "px"; dlg.style.top = Math.max(0, Math.min(innerHeight - 50, e.clientY - m.dy)) + "px"; });
+  addEventListener("mouseup", () => { if (m) guardar(); m = null; });
+  new ResizeObserver(() => guardar()).observe(dlg);
+  addEventListener("keydown", e => { if (e.key === "Escape" && dlg.open) dlg.close(); });
+})();
 function grabacionHTML(G) {
   if (!G) return `<section><h3>Recording Information</h3><p class="dt-nota">Sin grabación: ${esc(EX.grabacion_error || "este informe se generó con una versión anterior del analizador")}.</p></section>`;
   const f = x => x ? new Date(x).toLocaleDateString("es-AR") : "None";
