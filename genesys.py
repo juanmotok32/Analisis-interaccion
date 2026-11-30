@@ -31,6 +31,30 @@ def extraer_conversation_id(texto):
                        "Pegá el link completo de la interacción.")
 
 
+def extraer_conversation_ids(texto):
+    """Todas las conversaciones de un texto pegado: links de interacciones (con o sin ?tabId=…,
+    también en formato [texto](link)) y conversationId sueltos. Devuelve [(id, link_o_id)] sin repetir."""
+    texto = texto or ""
+    hallados, ocupado = [], []
+    for m in re.finditer(r"(?:https?://)?[^\s()\[\]<>\"']*?interactions/(" + UUID_RE.pattern + r")[^\s()\[\]<>\"']*", texto, re.I):
+        url = m.group(0) if m.group(0).lower().startswith("http") else "https://" + m.group(0)
+        hallados.append((m.start(), m.group(1).lower(), url))
+        ocupado.append((m.start(), m.end()))
+    otros_links = [(m.start(), m.end()) for m in re.finditer(r"https?://\S+", texto)]
+    for m in UUID_RE.finditer(texto):
+        if any(a <= m.start() < b for a, b in ocupado + otros_links):
+            continue                       # parte de un link (por ejemplo el tabId): no es una conversación
+        if texto[max(0, m.start() - 1):m.start()] == "=":
+            continue
+        hallados.append((m.start(), m.group(0).lower(), m.group(0).lower()))
+    vistos, out = set(), []
+    for _, cid, link in sorted(hallados):
+        if cid not in vistos:
+            vistos.add(cid)
+            out.append((cid, link))
+    return out
+
+
 class Genesys:
     def __init__(self, client_id, client_secret, region="sae1.pure.cloud", log=None):
         self.log = log or (lambda texto, tipo="": None)

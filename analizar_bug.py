@@ -304,15 +304,24 @@ class App:
 
         tk.Label(marco, text="Analizador de bugs", font=("Segoe UI", 18, "bold"),
                  bg="#f4f5f9", fg="#1e1b4b").pack(anchor="w")
-        tk.Label(marco, text="Pegá el link de la interacción y tocá «Analizar».",
+        tk.Label(marco, text="Pegá uno o varios links de interacción (o conversationId) y tocá «Analizar».",
                  font=("Segoe UI", 10), bg="#f4f5f9", fg="#6b7085").pack(anchor="w", pady=(0, 12))
 
         fila = tk.Frame(marco, bg="#f4f5f9")
         fila.pack(fill="x")
-        self.link = ttk.Entry(fila, font=("Segoe UI", 11))
-        self.link.pack(side="left", fill="x", expand=True, ipady=5)
-        ttk.Button(fila, text="Pegar", command=self.pegar).pack(side="left", padx=(8, 0))
-        self.link.bind("<Return>", lambda e: self.iniciar())
+        self.link = tk.Text(fila, font=("Segoe UI", 11), height=3, wrap="word", relief="solid", bd=1,
+                            highlightthickness=1, highlightcolor="#4338ca", highlightbackground="#c9ccd6", padx=8, pady=6)
+        self.link.pack(side="left", fill="x", expand=True)
+        lado = tk.Frame(fila, bg="#f4f5f9")
+        lado.pack(side="left", padx=(8, 0), anchor="n")
+        ttk.Button(lado, text="Pegar", command=self.pegar).pack(fill="x")
+        ttk.Button(lado, text="Borrar", command=lambda: (self.link.delete("1.0", "end"), self.contar())).pack(fill="x", pady=(4, 0))
+        self.detectadas = tk.Label(marco, text="", font=("Segoe UI", 9), bg="#f4f5f9", fg="#6b7085")
+        self.detectadas.pack(anchor="w", pady=(4, 0))
+        self.link.bind("<Return>", lambda e: (self.iniciar(), "break")[1])     # Enter analiza
+        self.link.bind("<Shift-Return>", lambda e: None)                     # Shift+Enter: otra línea
+        self.link.bind("<KeyRelease>", lambda e: self.contar())
+        self.link.bind("<<Paste>>", lambda e: self.root.after(10, self.contar))
         self.link.focus()
 
         self.boton = ttk.Button(marco, text="Analizar", style="Grande.TButton", command=self.iniciar)
@@ -383,8 +392,9 @@ class App:
             texto = self.root.clipboard_get()
         except tk.TclError:
             return
-        self.link.delete(0, "end")
-        self.link.insert(0, texto.strip())
+        self.link.delete("1.0", "end")
+        self.link.insert("1.0", texto.strip())
+        self.contar()
 
     def abrir_informes(self):
         CARPETA_INFORMES.mkdir(exist_ok=True)
@@ -448,8 +458,9 @@ class App:
     def h_reanalizar(self):
         h = self._seleccionado()
         if h:
-            self.link.delete(0, "end")
-            self.link.insert(0, h.get("link") or h["conv"])
+            self.link.delete("1.0", "end")
+            self.link.insert("1.0", h.get("link") or h["conv"])
+            self.contar()
             self.iniciar()
 
     def h_copiar(self):
@@ -488,10 +499,17 @@ class App:
         self.root.clipboard_append(self.consola.get("1.0", "end"))
         self.estado.config(text="Consola copiada ✓")
 
+    def contar(self):
+        n = len(genesys.extraer_conversation_ids(self.link.get("1.0", "end")))
+        self.detectadas.config(text="" if not n else ("1 conversación detectada" if n == 1 else f"{n} conversaciones detectadas"))
+
     def iniciar(self):
-        link = self.link.get().strip()
-        if not link:
-            messagebox.showinfo("Falta el link", "Pegá primero el link de la interacción.")
+        if self.boton.instate(["disabled"]):
+            return
+        lista = genesys.extraer_conversation_ids(self.link.get("1.0", "end"))
+        if not lista:
+            messagebox.showinfo("Falta el link", "Pegá el link de la interacción o el conversationId.\n"
+                                "Podés pegar varios, uno por línea.")
             return
         cfg = leer_config()
         if not cfg.get("client_secret"):
@@ -500,21 +518,46 @@ class App:
         self.boton.state(["disabled"])
         self.barra.pack(fill="x", pady=(0, 6), before=self.estado)
         self.barra.start(12)
-        threading.Thread(target=self._trabajar, args=(link, cfg), daemon=True).start()
+        threading.Thread(target=self._trabajar, args=(lista, cfg), daemon=True).start()
 
-    def _trabajar(self, link, cfg):
-        try:
-            self.log("─" * 60, "hora")
-            archivo = analizar(link, cfg, self.avisar, self.log)
-            self.root.after(0, lambda: self._listo(archivo))
-        except genesys.ErrorGenesys as e:
-            self.root.after(0, lambda: self._fallo(str(e)))
-        except Exception:  # error inesperado: lo dejamos guardado para revisarlo
-            CARPETA_INFORMES.mkdir(exist_ok=True)
-            (CARPETA_INFORMES / "ultimo_error.txt").write_text(traceback.format_exc(), encoding="utf-8")
-            self.log(traceback.format_exc(), "err")
-            self.root.after(0, lambda: self._fallo(
-                "Ocurrió un error inesperado. Quedó guardado en informes/ultimo_error.txt"))
+    def _trabajar(self, lista, cfg):
+        n, fallas, ultimo = len(lista), [], None
+        if n > 1:
+            self.log(f"Se van a analizar {n} conversaciones, una detrás de otra.", "titulo")
+        for i, (conv, link) in enumerate(lista, 1):
+            pre = f"[{i}/{n}] " if n > 1 else ""
+            aviso = (lambda t, pre=pre: self.avisar(pre + t))
+            try:
+                self.log("─" * 60, "hora")
+                archivo = analizar(link, cfg, aviso, self.log)
+                ultimo = archivo
+                if n > 1:   # cada informe se abre apenas está listo
+                    self.root.after(0, lambda a=archivo: (self.cargar_historial(), webbrowser.open(a.as_uri())))
+            except genesys.ErrorGenesys as e:
+                fallas.append((conv, str(e)))
+                self.log(f"ERROR en {conv}: {e}", "err")
+            except Exception:  # error inesperado: lo dejamos guardado para revisarlo
+                CARPETA_INFORMES.mkdir(exist_ok=True)
+                (CARPETA_INFORMES / "ultimo_error.txt").write_text(traceback.format_exc(), encoding="utf-8")
+                self.log(traceback.format_exc(), "err")
+                fallas.append((conv, "error inesperado (quedó en informes/ultimo_error.txt)"))
+        if n == 1:
+            if fallas:
+                self.root.after(0, lambda: self._fallo(fallas[0][1]))
+            else:
+                self.root.after(0, lambda: self._listo(ultimo))
+            return
+        def fin():
+            self._terminar()
+            self.cargar_historial()
+            ok = n - len(fallas)
+            self.estado.config(text=f"Listo ✓  {ok} de {n} conversaciones analizadas")
+            self.log(f"Terminado: {ok} de {n} conversaciones analizadas.", "ok" if not fallas else "err")
+            if fallas:
+                messagebox.showwarning("Algunas no se pudieron analizar",
+                                       f"Se analizaron {ok} de {n}.\n\nNo se pudieron:\n" +
+                                       "\n".join(f"• {c[:8]}…: {m.splitlines()[0]}" for c, m in fallas))
+        self.root.after(0, fin)
 
     def _terminar(self):
         self.barra.stop()

@@ -16,7 +16,10 @@ USO
   1. Doble clic en  ejecutar.bat
   2. La primera vez te pide el Client ID y el Client Secret del OAuth
      (InteraxaPS_Archy_log). Quedan guardados solo en tu compu.
-  3. Pegá el link de la interacción (botón "Pegar") y tocá "Analizar".
+  3. Pegá el link de la interacción (botón "Pegar") y tocá "Analizar" o Enter.
+     Podés pegar varios links o conversationId juntos (uno por línea o
+     separados por espacios): se analizan uno detrás de otro y cada informe se
+     abre apenas está listo. Shift+Enter agrega una línea.
   4. En unos segundos se abre el informe ("Línea de vida"):
        - Arriba, la barra con cada flujo según cuánto duró y las teclas que
          marcó el cliente. Tocá un flujo o una tecla para ver el detalle.
