@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import genesys  # noqa: E402
 import informe  # noqa: E402
 import modelo  # noqa: E402
+import perfiles  # noqa: E402
 
 CARPETA = Path(__file__).resolve().parent
 CARPETA_INFORMES = CARPETA / "informes"
@@ -57,15 +58,8 @@ def quitar_historial(conv):
 
 # ----------------------------------------------------------------- config
 def leer_config():
-    try:
-        return json.loads(CONFIG.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-
-
-def guardar_config(cfg):
-    CONFIG.parent.mkdir(parents=True, exist_ok=True)
-    CONFIG.write_text(json.dumps(cfg, indent=2), encoding="utf-8")
+    """Credenciales del cliente en uso (perfil activo), o {} si no hay ninguno."""
+    return perfiles.activo(perfiles.leer(CONFIG)) or {}
 
 
 # ------------------------------------------------------------ análisis
@@ -189,6 +183,8 @@ def analizar(link, cfg, avisar, log):
         "teclas": ", ".join(t for f in m["flujos"] for t in f["teclas"]),
         "errores": len(m["problemas"]),
         "informe": str(archivo),
+        "cliente": cfg.get("id"),
+        "cliente_nombre": cfg.get("nombre", ""),
     })
     return archivo
 
@@ -215,10 +211,10 @@ TOKEN = CONFIG.parent / "sesion.json"
 def usar_token_guardado(g):
     """Reusa el token de la corrida anterior si le quedan más de 5 minutos (ahorra el login)."""
     try:
-        t = json.loads(TOKEN.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        t = json.loads(TOKEN.read_text(encoding="utf-8")).get(f"{g.client_id}|{g.region}") or {}
+    except (OSError, ValueError, AttributeError):
         return False
-    if t.get("cliente") == g.client_id and t.get("region") == g.region and t.get("expira", 0) > time.time() + 300:
+    if t.get("token") and t.get("expira", 0) > time.time() + 300:
         g.token, g.expira = t["token"], t["expira"]
         return True
     return False
@@ -227,8 +223,14 @@ def usar_token_guardado(g):
 def guardar_token(g):
     try:
         TOKEN.parent.mkdir(parents=True, exist_ok=True)
-        TOKEN.write_text(json.dumps({"cliente": g.client_id, "region": g.region, "token": g.token,
-                                     "expira": getattr(g, "expira", time.time() + 3000)}), encoding="utf-8")
+        try:
+            todas = json.loads(TOKEN.read_text(encoding="utf-8"))
+            todas = todas if isinstance(todas, dict) and "token" not in todas else {}
+        except (OSError, ValueError):
+            todas = {}
+        todas = {k: v for k, v in todas.items() if isinstance(v, dict) and v.get("expira", 0) > time.time()}
+        todas[f"{g.client_id}|{g.region}"] = {"token": g.token, "expira": getattr(g, "expira", time.time() + 3000)}
+        TOKEN.write_text(json.dumps(todas), encoding="utf-8")
     except OSError:
         pass
 
@@ -360,9 +362,10 @@ class App:
             ttk.Button(cab_h, text=texto, command=cmd).pack(side="right", padx=(6, 0))
         caja_h = tk.Frame(marco, bg="#f4f5f9")
         caja_h.pack(fill="both", expand=True)
-        cols = ("fecha", "conv", "recorrido", "teclas", "err")
+        cols = ("fecha", "cliente", "conv", "recorrido", "teclas", "err")
         self.hist = ttk.Treeview(caja_h, columns=cols, show="headings", height=7, selectmode="browse")
-        for col, titulo, ancho, estira in (("fecha", "Fecha", 105, False), ("conv", "ConversationId", 245, False),
+        for col, titulo, ancho, estira in (("fecha", "Fecha", 105, False), ("cliente", "Cliente", 90, False),
+                                           ("conv", "ConversationId", 245, False),
                                            ("recorrido", "Recorrido", 220, True), ("teclas", "Teclas", 110, True),
                                            ("err", "Err.", 36, False)):
             self.hist.heading(col, text=titulo, anchor="w")
@@ -378,13 +381,24 @@ class App:
         abajo = tk.Frame(marco, bg="#f4f5f9")
         abajo.pack(side="bottom", fill="x", pady=(8, 0), before=cab)
         est.configure("Abajo.TButton", font=("Segoe UI", 10, "bold"), padding=(14, 7))
-        ttk.Button(abajo, text="🔑  Cambiar credenciales", style="Abajo.TButton",
-                   command=self.pedir_credenciales).pack(side="left")
+        self.b_clientes = ttk.Button(abajo, text="🔑  Clientes", style="Abajo.TButton", command=self.pedir_credenciales)
+        self.b_clientes.pack(side="left")
         ttk.Button(abajo, text="📁  Abrir carpeta de informes", style="Abajo.TButton",
                    command=self.abrir_informes).pack(side="left", padx=(10, 0))
 
+        self.mostrar_cliente()
         if not leer_config().get("client_secret"):
             root.after(300, self.pedir_credenciales)
+
+    def mostrar_cliente(self):
+        nombre = leer_config().get("nombre") or ""
+        self.boton.config(text=f"Analizar en {nombre}" if nombre else "Analizar")
+        self.b_clientes.config(text=f"🔑  Clientes ({nombre})" if nombre else "🔑  Clientes")
+        self.cargar_historial()
+
+    def _nombre_cliente(self, h):
+        p = perfiles.por_id(perfiles.leer(CONFIG), h.get("cliente")) if h.get("cliente") else None
+        return (p or {}).get("nombre") or h.get("cliente_nombre") or "—"
 
     def pegar(self):
         try:
@@ -399,42 +413,19 @@ class App:
         CARPETA_INFORMES.mkdir(exist_ok=True)
         webbrowser.open(CARPETA_INFORMES.as_uri())
 
-    def pedir_credenciales(self):
-        cfg = leer_config()
-        v = tk.Toplevel(self.root)
-        v.title("Credenciales de Genesys")
-        v.configure(bg="#f4f5f9", padx=20, pady=16)
-        v.transient(self.root)
-        v.grab_set()
-        tk.Label(v, text="Datos del OAuth client (se guardan solo en esta compu)",
-                 bg="#f4f5f9", font=("Segoe UI", 10, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", pady=(0, 10))
-        campos = {}
-        for i, (clave, etiqueta, oculto) in enumerate((("client_id", "Client ID", False),
-                                                        ("client_secret", "Client Secret", True),
-                                                        ("region", "Región", False)), 1):
-            tk.Label(v, text=etiqueta, bg="#f4f5f9").grid(row=i, column=0, sticky="w", pady=4)
-            e = ttk.Entry(v, width=48, show="•" if oculto else "")
-            e.insert(0, cfg.get(clave) or (REGION_DEFECTO if clave == "region" else ""))
-            e.grid(row=i, column=1, pady=4, padx=(10, 0))
-            campos[clave] = e
-
-        def ok():
-            nuevo = {k: e.get().strip() for k, e in campos.items()}
-            if not nuevo["client_id"] or not nuevo["client_secret"]:
-                messagebox.showwarning("Faltan datos", "Completá el Client ID y el Client Secret.", parent=v)
-                return
-            guardar_config(nuevo)
-            v.destroy()
-
-        ttk.Button(v, text="Guardar", command=ok).grid(row=4, column=1, sticky="e", pady=(12, 0))
-        v.bind("<Return>", lambda e: ok())
+    def pedir_credenciales(self, elegir=None):
+        def probar(cid, secret, region):
+            g = genesys.Genesys(cid, secret, region)
+            g.login()
+            guardar_token(g)
+        perfiles.VentanaClientes(self.root, CONFIG, probar, self.mostrar_cliente, elegir)
 
     # ---- historial
     def cargar_historial(self):
         self.hist.delete(*self.hist.get_children())
         for h in leer_historial():
             self.hist.insert("", "end", iid=h["conv"], tags=("con_error",) if h.get("errores") else (),
-                             values=(h.get("fecha", ""), h["conv"], h.get("recorrido", ""),
+                             values=(h.get("fecha", ""), self._nombre_cliente(h), h["conv"], h.get("recorrido", ""),
                                      h.get("teclas", "") or "—", h.get("errores", 0) or ""))
 
     def _seleccionado(self):
@@ -457,6 +448,12 @@ class App:
     def h_reanalizar(self):
         h = self._seleccionado()
         if h:
+            datos = perfiles.leer(CONFIG)
+            if h.get("cliente") and h["cliente"] != datos.get("activo") and perfiles.por_id(datos, h["cliente"]):
+                datos["activo"] = h["cliente"]
+                perfiles.guardar(CONFIG, datos)
+                self.mostrar_cliente()
+                self.log(f"Cambié al cliente {perfiles.activo(datos)['nombre']} (con el que se analizó esta conversación)", "titulo")
             self.link.delete("1.0", "end")
             self.link.insert("1.0", h.get("link") or h["conv"])
             self.contar()

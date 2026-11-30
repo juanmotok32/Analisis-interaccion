@@ -14,8 +14,9 @@ INSTALACIÓN (una sola vez)
 
 USO
   1. Doble clic en  ejecutar.bat
-  2. La primera vez te pide el Client ID y el Client Secret del OAuth
-     (InteraxaPS_Archy_log). Quedan guardados solo en tu compu.
+  2. La primera vez te pide los datos de un cliente: nombre (por ejemplo
+     "Claro"), Client ID y Client Secret del OAuth. Quedan guardados solo en
+     tu compu.
   3. Pegá el link de la interacción (botón "Pegar") y tocá "Analizar" o Enter.
      Podés pegar varios links o conversationId juntos (uno por línea o
      separados por espacios): se analizan uno detrás de otro y cada informe se
@@ -67,6 +68,13 @@ CARPETAS
                   en la ventana). Doble clic en una fila abre su informe.
   datos_crudos/   los datos originales que devuelve Genesys, por si algo
                   sale raro y hay que revisarlo.
+
+VARIOS CLIENTES (Claro, Telecentro...)
+  - Botón "🔑 Clientes" (abajo): lista de clientes a la izquierda y sus datos a
+    la derecha. "+ Agregar cliente", "Probar conexión", "Guardar" y
+    "✓ Usar este cliente". El cliente en uso aparece en el botón "Analizar en …".
+  - El historial muestra con qué cliente se analizó cada conversación, y
+    "Volver a analizar" usa ese mismo cliente.
 
 SI ALGO FALLA
   - "No encontré flujos": pasaron más de 10 días (Genesys borra el historial),

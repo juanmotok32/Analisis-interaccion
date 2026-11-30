@@ -18,6 +18,7 @@ Más detalle en `LEEME.txt`.
 | `analizar_bug.py` | Ventana (Tkinter): link, consola, historial y credenciales |
 | `genesys.py` | Login OAuth y lectura de la API de Genesys (solo biblioteca estándar) |
 | `modelo.py` | Convierte los datos de ejecución en flujos, pasos, teclas y audios |
+| `perfiles.py` | Clientes guardados (un Client ID / Secret por cliente) y su ventana |
 | `informe.py` | Genera el informe HTML y el visor de Visio |
 | `lib/` | pdf.js, para leer los PDF de Visio en el informe |
 | `visios/` | PDF de los Visio que se cargan solos en los informes |
