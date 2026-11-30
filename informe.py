@@ -217,7 +217,9 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 /* ---------- ventana Details ---------- */
 #detalles{position:fixed;inset:auto;margin:0;z-index:40;border:1px solid #d9dde6;border-radius:14px;padding:0;width:min(1000px,94vw);height:min(720px,86vh);min-width:380px;min-height:240px;max-width:98vw;max-height:96vh;overflow:hidden;background:#fff;box-shadow:0 24px 60px rgba(20,20,40,.28);font-family:"Nunito Sans",system-ui,sans-serif;color:#232a36}
 #detalles[open]{display:flex;flex-direction:column}
-.dt-scroll{flex:1;overflow:auto;min-height:0}
+.dt-scroll{flex:1;overflow:auto;min-height:0;padding-bottom:58px}
+.dt-flota{position:absolute;right:30px;bottom:16px;z-index:3;margin:0;padding:9px 16px;box-shadow:0 6px 18px rgba(59,36,112,.35)}
+.dt-flota:hover{background:#2c1a57}
 .dt-tam{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;z-index:2;background:linear-gradient(135deg,transparent 0 45%,#b8bdc8 45% 52%,transparent 52% 64%,#b8bdc8 64% 71%,transparent 71%)}
 .dt-borde-d{position:absolute;top:0;right:0;width:6px;bottom:22px;cursor:ew-resize}
 .dt-borde-a{position:absolute;left:0;bottom:0;height:6px;right:22px;cursor:ns-resize}
@@ -859,8 +861,7 @@ function abrirDetalles() {
     pd = PART.filter(d => d.accion === "Guardó").map(d => [F[d.f].corto, d.nombre, d.valor]);
   }
   h += `<section class="ancho"><h3>Participant Data (${pd.length})</h3><input class="dt-filtro" placeholder="Filtrar datos…" aria-label="Filtrar Participant Data"><div class="dt-pd"><table class="dt-tab"><colgroup><col class="c1"><col class="c2"><col></colgroup><thead><tr><th>Participante</th><th>Dato</th><th>Valor</th></tr></thead><tbody>${pd.map(([a, k, v]) => `<tr data-s="${esc((a + " " + k + " " + v).toLowerCase())}"><td>${esc(a)}</td><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") || '<tr><td colspan="3">Sin datos.</td></tr>'}</tbody></table></div></section>`;
-  h += `<section class="ancho"><a class="dt-btn" href="${esc(LINK)}" target="_blank" rel="noopener">Abrir la interacción en Genesys ↗</a></section>`;
-  dlg.innerHTML = `<div class="dt-cab" title="Arrastrá para mover"><h2 id="dt-titulo">Details</h2><span>${esc(L.conversation_id)}</span><button class="x" aria-label="Cerrar (Esc)">×</button></div><div class="dt-scroll"><div class="dt-cuerpo">${h}</div><div class="dt-pista">Arrastrá la barra de arriba para moverla, y los bordes o la esquina de abajo a la derecha para cambiar el tamaño.</div></div><div class="dt-borde-d" data-r="x"></div><div class="dt-borde-a" data-r="y"></div><div class="dt-tam" data-r="xy" title="Cambiar tamaño"></div>`;
+  dlg.innerHTML = `<div class="dt-cab" title="Arrastrá para mover"><h2 id="dt-titulo">Details</h2><span>${esc(L.conversation_id)}</span><button class="x" aria-label="Cerrar (Esc)">×</button></div><div class="dt-scroll"><div class="dt-cuerpo">${h}</div><div class="dt-pista">Arrastrá la barra de arriba para moverla, y los bordes o la esquina de abajo a la derecha para cambiar el tamaño.</div></div><a class="dt-btn dt-flota" href="${esc(LINK)}" target="_blank" rel="noopener">Abrir la interacción en Genesys ↗</a><div class="dt-borde-d" data-r="x"></div><div class="dt-borde-a" data-r="y"></div><div class="dt-tam" data-r="xy" title="Cambiar tamaño"></div>`;
   dlg.querySelector(".x").onclick = () => dlg.close();
   dlg.querySelector(".dt-filtro").oninput = e => { const q = e.target.value.toLowerCase(); dlg.querySelectorAll(".dt-pd tr[data-s]").forEach(tr => tr.hidden = q && !tr.dataset.s.includes(q)); };
   if (!dlg.open) {
@@ -894,7 +895,7 @@ function grabacionHTML(G) {
   const link = document.querySelector(".aud-lado a");
   return `<section><h3>Recording Information</h3><table class="dt-kv">${[
     ["Recording Role", G.recordingFileRole], ["Inicio", fechaLarga(G.startTime)], ["Fin", fechaLarga(G.endTime)],
-    ["Duración", G.outputDurationMs ? fmtT(G.outputDurationMs / 1000) : ""], ["Estado del archivo", G.fileState],
+    ["Duración", G.outputDurationMs ? fmtT(G.outputDurationMs / 1000) : (G.startTime && G.endTime ? fmtT((Date.parse(G.endTime) - Date.parse(G.startTime)) / 1000) : "")], ["Estado del archivo", G.fileState],
     ["Archive Date", f(G.archiveDate)], ["Delete Date", f(G.deleteDate)], ["Exported Date", f(G.exportedDate || G.exportDate)],
     ["Grabaciones en la llamada", G.cantidad]].map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v == null || v === "" ? "None" : esc(v)}</td></tr>`).join("")}</table>
     ${link ? `<a class="dt-btn" href="${link.href}" download="${esc(link.getAttribute("download"))}">Download</a>` : ""}</section>`;
