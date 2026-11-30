@@ -25,6 +25,7 @@ def generar(modelo, textos_prompts, link_original, region, visios=None):
     return (PLANTILLA.replace("__TITULO__", conv[:8])
             .replace("__TEXTOS__", _js(textos_prompts or {}))
             .replace("__LINK__", _js(link))
+            .replace("__REGION__", _js(region))
             .replace("__VISIOS_JSON__", _js(visios or []))
             .replace("__DATA__", _js(modelo))
             .replace("__PDFJS__", _lib("pdf.min.js"))
@@ -103,6 +104,9 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .d3 .pest{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}
 .d3 .pest button{border:0;background:#dde2ec;color:#3a4357;padding:8px 16px;border-radius:99px;font-size:15px}
 .d3 .pest button[aria-selected=true]{background:#232a36;color:#fff}
+.d3 .pest .arq{background:#fff;color:#232a36;box-shadow:inset 0 0 0 1.5px #232a36;font-weight:600}
+.d3 .pest .arq:hover{background:#232a36;color:#fff}
+.d3 .pest .arq:disabled{opacity:.45;cursor:not-allowed;background:#fff;color:#232a36}
 .d3 .panel{background:#fff;border-radius:16px;padding:20px 22px}
 .d3 .cabflujo{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;margin-bottom:16px}
 .d3 .cabflujo h3{margin:0;font-size:22px}
@@ -197,7 +201,7 @@ const COLOR={FRONT:"#41679b",PERSOS:"#4f7f5c",TRANSFER_TO_FLOW:"#8a7f93",HOGAR:"
 F.forEach(f=>f.c=COLOR[f.corto]||"#58606b");
 const KIND={tecla:"Marcó",sinrespuesta:"Sin respuesta",audio:"Escuchó",tarea:"Tarea",modulo:"Módulo común",datos:"Consulta a sistema",tabla:"Tabla de datos",transfer:"Transferencia",participante:"Datos del participante",tag:"External Tag",marca:"Marca",fin:"Fin del flujo",decision:"Decisión"};
 let Q="";
-const TX = __TEXTOS__, LINK = __LINK__;
+const TX = __TEXTOS__, LINK = __LINK__, REGION = __REGION__;
 const S={d3:{flujo:0,tab:"flujo",sel:null,filtro:-1}};
 
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -256,7 +260,7 @@ function R3(){const s=S.d3,f=F[s.flujo];
  <div class="tira"><div class="pines">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${P.filter(p=>p.f===i&&(p.tipo==="tecla"||p.tipo==="sinrespuesta")).map(p=>`<button class="pin ${p.tipo==="sinrespuesta"?"no":""}" style="left:${Math.min(96,Math.max(4,(p.ms-g.ini_ms)/d*100))}%" data-a="d3pin" data-v="${p.id}" title="${p.hora}">${p.tipo==="tecla"?esc(p.valor):"sin resp."}</button>`).join("")}</div>`}).join("")}</div>
  <div class="seg">${F.map((g,i)=>`<button style="--g:${Math.max(1,g.fin_ms-g.ini_ms)};--c:${g.c}" aria-pressed="${i===s.flujo}" data-a="d3flujo" data-v="${i}"><b>${i+1}. ${esc(g.corto)}</b><small>${fmtDur(Math.round((g.fin_ms-g.ini_ms)/1000))}</small></button>`).join("")}</div>
  <div class="reglas"><span>${L.inicio}</span><span>${L.fin}</span></div></div>
- <div class="pest" role="tablist">${tabs.map(([k,t])=>`<button role="tab" aria-selected="${s.tab===k}" data-a="d3tab" data-v="${k}">${t}</button>`).join("")}</div><div class="panel">`;
+ <div class="pest" role="tablist">${tabs.map(([k,t])=>`<button role="tab" aria-selected="${s.tab===k}" data-a="d3tab" data-v="${k}">${t}</button>`).join("")}<button class="arq" data-a="architect" ${f.instancia_id?`title="Abre el Replay de ${esc(f.nombre)} en Architect"`:`disabled title="Volvé a analizar la conversación para tener este botón"`}>Ir a Architect ↗</button></div><div class="panel">`;
  const item=p=>`<div class="it ${p.tipo==="tecla"?"k":""} ${p.problema?"no":""} ${s.sel===p.id?"sel":""}" data-k="p${p.id}" data-a="d3item" data-v="${p.id}" tabindex="0"><span class="h">${p.hora}${p.ruta?", "+hl(p.ruta.split(" / ").pop()):""}</span>${p.tipo==="tecla"?`<span class="val">${hl(p.valor)}</span> `:""}${p.tipo==="tecla"?frase(p).replace(/^Marcó <span class="tecla">[^<]*<\/span>( y )?/,""):frase(p)}${s.sel===p.id?detalle(p):""}</div>`;
  if(s.tab==="flujo"){
   const ps=P.filter(p=>p.f===s.flujo&&!p.oculto&&ok(p));
@@ -293,11 +297,21 @@ function ir(k){
  const el=raiz.querySelector(`[data-k="${k}"]`);
  if(el){el.scrollIntoView({block:"center"});el.classList.remove("flash");void el.offsetWidth;el.classList.add("flash")}
 }
+function abrirArchitect(f){
+ if(!f||!f.instancia_id)return;
+ const url=`https://apps.${REGION}/architect/#/flowInstance/${encodeURIComponent(f.instancia_id)}`;
+ const w=Math.round(screen.availWidth*.85),h=Math.round(screen.availHeight*.85);
+ const x=Math.round((screen.availWidth-w)/2+(screen.availLeft||0)),y=Math.round((screen.availHeight-h)/2+(screen.availTop||0));
+ const win=window.open(url,"architect_replay",`popup=yes,width=${w},height=${h},left=${x},top=${y}`);
+ if(win)win.focus();
+ else{const a=document.getElementById("aviso");a.innerHTML=`El navegador bloqueó la ventana. <a href="${url}" target="_blank" rel="noopener">Abrir Architect</a>`;a.classList.add("ver");setTimeout(()=>a.classList.remove("ver"),6000)}
+}
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,v=b.dataset.v;
  if(a==="res"){cerrarRes();ir(v);return}
  if(a==="d3flujo"){S.d3.flujo=+v;S.d3.sel=null;if(["variables","marcas","participante"].includes(S.d3.tab))S.d3.filtro=+v;else if(S.d3.tab!=="tecnico"&&S.d3.tab!=="visio")S.d3.tab="flujo"}
  if(a==="d3pin"){const p=byId[+v];S.d3.flujo=p.f;S.d3.tab="flujo";S.d3.sel=p.id;render();ir("p"+v);return}
+ if(a==="architect"){abrirArchitect(F[S.d3.flujo]);return}
  if(a==="d3tab")S.d3.tab=v;
  if(a==="d3filtro")S.d3.filtro=+v;
  if(a==="d3item")S.d3.sel=S.d3.sel===+v?null:+v;

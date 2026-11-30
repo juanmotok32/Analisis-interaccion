@@ -74,6 +74,7 @@ def construir(registros, conversation_id):
             "version": fl.get("flowVersion"), "inicio": hora(fl.get("startDateTime")), "fin": hora(fl.get("endDateTime")),
             "ini_ms": ms(fl.get("startDateTime")), "fin_ms": ms(fl.get("endDateTime")),
             "nivel_log": (fl.get("executionInfo") or {}).get("logLevel"), "salida": "", "id": fl.get("executionId"),
+            "instancia_id": inst.get("id") or fl.get("executionId"),
             "error": inst.get("flowErrorReason") if inst.get("flowErrorReason") not in (None, "", "NONE") else "",
             "aviso": inst.get("flowWarningReason") if inst.get("flowWarningReason") not in (None, "", "NONE") else "",
             "truncado": bool(fl.get("isTruncated")), "teclas": [], "n_pasos": 0, "n_acciones": 0,
