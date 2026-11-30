@@ -41,7 +41,7 @@ class Genesys:
         self._cache_prompts = {}
 
     # ------------------------------------------------------------------ HTTP
-    def _http(self, metodo, url, cuerpo=None, headers=None, con_token=True, intentos=3):
+    def _http(self, metodo, url, cuerpo=None, headers=None, con_token=True, intentos=3, crudo=False, con_estado=False):
         headers = dict(headers or {})
         if con_token:
             headers["Authorization"] = "Bearer " + self.token
@@ -60,10 +60,14 @@ class Genesys:
             t0 = time.time()
             self.log(f"→ {etiqueta}", "http")
             try:
-                with urllib.request.urlopen(req, timeout=60) as r:
-                    raw = r.read().decode("utf-8")
-                    self.log(f"← {r.status}  {len(raw) / 1024:.1f} KB  {int((time.time() - t0) * 1000)} ms", "http")
-                    return json.loads(raw) if raw else {}
+                with urllib.request.urlopen(req, timeout=120) as r:
+                    datos = r.read()
+                    self.log(f"← {r.status}  {len(datos) / 1024:.1f} KB  {int((time.time() - t0) * 1000)} ms", "http")
+                    if crudo:
+                        return datos
+                    raw = datos.decode("utf-8")
+                    cuerpo_json = json.loads(raw) if raw.strip() else {}
+                    return (r.status, cuerpo_json) if con_estado else cuerpo_json
             except urllib.error.HTTPError as e:
                 detalle = e.read().decode("utf-8", "replace")[:500]
                 self.log(f"✗ {e.code}  {detalle[:200]}", "err")
@@ -137,6 +141,56 @@ class Genesys:
             job = self._http("GET", f"{self.api}/api/v2/flows/instances/jobs/{job_id}")
         # La URL de descarga es pre-firmada: se pide SIN el token.
         return self._http("GET", con_uri[0]["downloadUri"], con_token=False)
+
+    # -------------------------------------------- Detalle de la conversación
+    def detalle_conversacion(self, conversation_id):
+        """Datos de la interacción (como la pestaña Details de Genesys): participantes, motivos de corte,
+        External Tag y Participant Data. Necesita Analytics > Conversation Detail > View."""
+        det = self._http("GET", f"{self.api}/api/v2/analytics/conversations/{conversation_id}/details")
+        # Participant Data completo (los atributos), si el rol tiene Conversation > Communication > View
+        try:
+            conv = self._http("GET", f"{self.api}/api/v2/conversations/{conversation_id}")
+            attrs = {pp.get("id"): pp.get("attributes") or {} for pp in conv.get("participants") or []}
+            for pp in det.get("participants") or []:
+                if attrs.get(pp.get("participantId")):
+                    pp["attributes"] = {**(pp.get("attributes") or {}), **attrs[pp["participantId"]]}
+        except ErrorGenesys as e:
+            self.log(f"   (sin Participant Data completo: {str(e).splitlines()[0]})")
+        return det
+
+    # ----------------------------------------------------------- Grabación
+    def grabacion(self, conversation_id, espera_max=120):
+        """Primera grabación de la llamada en MP3: (metadatos, bytes del audio).
+        Necesita Recording > Recording > View. Genesys a veces tiene que convertirla: se espera."""
+        url = f"{self.api}/api/v2/conversations/{conversation_id}/recordings?formatId=MP3&maxWaitMs=5000"
+        inicio = time.time()
+        while True:
+            estado, lista = self._http("GET", url, con_estado=True)
+            if estado == 200 and isinstance(lista, list):
+                break
+            if time.time() - inicio > espera_max:
+                raise ErrorGenesys("Genesys tardó demasiado en preparar la grabación.")
+            self.log("   Genesys está preparando el audio…")
+            time.sleep(3)
+        audios = [r for r in lista if (r.get("media") or "audio") == "audio"]
+        if not audios:
+            raise ErrorGenesys("La llamada no tiene grabación de audio.")
+        rec = sorted(audios, key=lambda r: r.get("startTime") or "")[0]
+        uris = rec.get("mediaUris") or {}
+        media = next((m for m in uris.values() if isinstance(m, dict) and m.get("mediaUri")), None)
+        if not media:
+            estado_arch = rec.get("fileState") or "?"
+            raise ErrorGenesys(f"La grabación no se puede descargar (estado: {estado_arch}).")
+        try:   # la URL viene pre-firmada; si no, se prueba con el token
+            audio = self._http("GET", media["mediaUri"], con_token=False, crudo=True)
+        except ErrorGenesys:
+            audio = self._http("GET", media["mediaUri"], crudo=True)
+        meta = {k: rec.get(k) for k in ("id", "startTime", "endTime", "originalRecordingStartTime", "fileState", "archiveDate",
+                                         "archiveMedium", "deleteDate", "exportDate", "exportedDate", "creationTime",
+                                         "recordingFileRole", "recordingErrorStatus", "outputDurationMs", "outputSizeInBytes", "path")}
+        meta["onda"] = media.get("waveformData") or []
+        meta["cantidad"] = len(audios)
+        return meta, audio
 
     # ------------------------------------------------------- Texto de prompts
     def texto_prompt(self, nombre):

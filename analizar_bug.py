@@ -125,9 +125,10 @@ def analizar(link, cfg, avisar, log):
         log(f"   {codigo}: {texto[:80] or '(sin texto)'}")
 
     visios = buscar_visios(m, log)
+    extras = buscar_extras(g, conv, avisar, log)
 
     avisar("Armando el informe…")
-    html = informe.generar(m, textos, link.strip(), g.region, visios)
+    html = informe.generar(m, textos, link.strip(), g.region, visios, extras)
     CARPETA_INFORMES.mkdir(exist_ok=True)
     archivo = CARPETA_INFORMES / f"recorrido_{conv[:8]}_{datetime.now():%Y%m%d_%H%M}.html"
     archivo.write_text(html, encoding="utf-8")
@@ -143,6 +144,28 @@ def analizar(link, cfg, avisar, log):
         "informe": str(archivo),
     })
     return archivo
+
+
+def buscar_extras(g, conv, avisar, log):
+    """Grabación y datos de la interacción. Si falta un permiso, el informe sale igual sin esa parte."""
+    extras = {}
+    avisar("Buscando los datos de la interacción…")
+    try:
+        extras["detalle"] = g.detalle_conversacion(conv)
+        log("   Datos de la interacción ✓", "ok")
+    except genesys.ErrorGenesys as e:
+        extras["detalle_error"] = str(e).splitlines()[0]
+        log(f"   Sin datos de la interacción: {extras['detalle_error']}", "err")
+    avisar("Descargando la grabación…")
+    try:
+        meta, audio = g.grabacion(conv)
+        meta["b64"] = base64.b64encode(audio).decode("ascii")
+        extras["grabacion"] = meta
+        log(f"   Grabación ✓  {len(audio) / 1024 / 1024:.1f} MB", "ok")
+    except genesys.ErrorGenesys as e:
+        extras["grabacion_error"] = str(e).splitlines()[0]
+        log(f"   Sin grabación: {extras['grabacion_error']}", "err")
+    return extras
 
 
 def buscar_visios(m, log):

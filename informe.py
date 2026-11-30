@@ -16,10 +16,14 @@ def _lib(nombre):
         return ""
 
 
-def generar(modelo, textos_prompts, link_original, region, visios=None):
+def generar(modelo, textos_prompts, link_original, region, visios=None, extras=None):
     """modelo: salida de modelo.construir(); textos_prompts: {"P9062": "texto del audio", ...};
     visios: [{"archivo": "UFC_AR_INB_MSV_HOGAR.pdf", "b64": "..."}] para que se carguen solos."""
     conv = modelo["llamada"]["conversation_id"]
+    extras = dict(extras or {})
+    if extras.get("grabacion"):
+        extras["grabacion"] = dict(extras["grabacion"])
+    audio64 = (extras.get("grabacion") or {}).pop("b64", "") if extras.get("grabacion") else ""
     link = link_original if str(link_original).startswith("http") else \
         f"https://apps.{region}/directory/#/analytics/interactions/{conv}/admin"
     return (PLANTILLA.replace("__TITULO__", conv[:8])
@@ -27,6 +31,8 @@ def generar(modelo, textos_prompts, link_original, region, visios=None):
             .replace("__LINK__", _js(link))
             .replace("__REGION__", _js(region))
             .replace("__VISIOS_JSON__", _js(visios or []))
+            .replace("__AUDIO64__", audio64)
+            .replace("__EXTRAS__", _js(extras))
             .replace("__DATA__", _js(modelo))
             .replace("__PDFJS__", _lib("pdf.min.js"))
             .replace("__PDFWORKER__", _lib("pdf.worker.min.js")))
@@ -104,9 +110,9 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .d3 .pest{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}
 .d3 .pest button{border:0;background:#dde2ec;color:#3a4357;padding:8px 16px;border-radius:99px;font-size:15px}
 .d3 .pest button[aria-selected=true]{background:#232a36;color:#fff}
-.d3 .pest .arq{background:#fff;color:#232a36;box-shadow:inset 0 0 0 1.5px #232a36;font-weight:600}
-.d3 .pest .arq:hover{background:#232a36;color:#fff}
-.d3 .pest .arq:disabled{opacity:.45;cursor:not-allowed;background:#fff;color:#232a36}
+.d3 .pest .arq{background:#3b2470;color:#fff;font-weight:600}
+.d3 .pest .arq:hover{background:#2c1a57}
+.d3 .pest .arq:disabled{opacity:.45;cursor:not-allowed;background:#3b2470}
 .d3 .panel{background:#fff;border-radius:16px;padding:20px 22px}
 .d3 .cabflujo{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:baseline;margin-bottom:16px}
 .d3 .cabflujo h3{margin:0;font-size:22px}
@@ -179,6 +185,54 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .acciones button,.acciones a{border:1px solid #cfd4da;background:#fff;color:#1d2125;padding:8px 14px;border-radius:9px;font-size:14px;text-decoration:none}
 .acciones button:hover,.acciones a:hover{background:#f3f6fb}
 .pr+.tts{margin-left:2px}
+
+/* ---------- reproductor de la grabación ---------- */
+.aud{background:#eceff5;font-family:"Nunito Sans",system-ui,sans-serif;color:#232a36}
+.aud-in{max-width:1180px;margin:0 auto;padding:22px 22px 0}
+.aud-caja{background:#fff;border-radius:18px;padding:16px 20px 14px;display:flex;gap:18px;align-items:center}
+.aud-play{flex:none;width:54px;height:54px;border-radius:50%;border:0;background:#3b2470;color:#fff;display:grid;place-items:center}
+.aud-play:hover{background:#2c1a57}.aud-play svg{width:22px;height:22px}
+.aud-centro{flex:1;min-width:0}
+.aud-cab{display:flex;gap:14px;align-items:baseline;font-size:13px;color:#5e666e;margin-bottom:4px;flex-wrap:wrap}
+.aud-cab b{color:#232a36;font-size:14px}.aud-t{font-variant-numeric:tabular-nums}
+.aud-ahora{margin-left:auto}.aud-ahora i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px}
+.aud-onda{position:relative;height:74px;cursor:pointer;margin-top:18px}
+.aud-onda canvas{width:100%;height:100%;display:block}
+.aud-cabezal{position:absolute;top:-4px;bottom:-4px;width:2px;background:#3b2470;border-radius:2px;pointer-events:none}
+.aud-mk{position:absolute;top:-19px;transform:translateX(-50%);border:0;background:#232a36;color:#fff;font-size:11px;font-weight:700;padding:1px 6px;border-radius:5px;white-space:nowrap;max-width:110px;overflow:hidden;text-overflow:ellipsis}
+.aud-mk.no{background:#b42318}.aud-mk:hover{z-index:2;max-width:none}
+.aud-flujos{position:relative;height:16px;margin-top:6px}
+.aud-flujos button{position:absolute;top:0;height:16px;border:0;border-radius:4px;background:var(--c);opacity:.85;color:#fff;font-size:10px;font-weight:700;padding:0 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:left}
+.aud-flujos button:hover{opacity:1}
+.aud-lado{flex:none;display:flex;flex-direction:column;gap:6px}
+.aud-lado button,.aud-lado a{border:1px solid #d5dae3;background:#fff;border-radius:8px;padding:4px 10px;font-size:13px;text-align:center;color:#232a36;text-decoration:none}
+.aud-lado button:hover,.aud-lado a:hover{background:#f3f4f8}
+.aud-vacio{background:#fff;border-radius:18px;padding:14px 20px;font-size:14px;color:#5e666e}
+
+/* ---------- botones Details / Architect ---------- */
+.d3 .pest-der{margin-left:auto;display:flex;gap:8px}
+.d3 .pest .det-b{background:#fff;color:#3b2470;box-shadow:inset 0 0 0 1.5px #3b2470;font-weight:600}
+.d3 .pest .det-b:hover{background:#f1ecfa}
+
+/* ---------- ventana Details ---------- */
+#detalles{border:0;border-radius:16px;padding:0;width:min(1000px,94vw);max-height:88vh;box-shadow:0 24px 60px rgba(20,20,40,.3);font-family:"Nunito Sans",system-ui,sans-serif;color:#232a36}
+#detalles::backdrop{background:rgba(20,22,35,.45)}
+.dt-cab{position:sticky;top:0;background:#fff;display:flex;align-items:center;gap:12px;padding:16px 22px;border-bottom:1px solid #eceef2;z-index:1}
+.dt-cab h2{margin:0;font-size:19px}.dt-cab .x{margin-left:auto;border:0;background:#f1f2f6;border-radius:8px;width:34px;height:34px;font-size:18px}
+.dt-cuerpo{padding:6px 22px 22px;display:grid;grid-template-columns:1fr 1fr;gap:4px 34px}
+.dt-cuerpo section{min-width:0}.dt-cuerpo .ancho{grid-column:1/-1}
+.dt-cuerpo h3{font-size:16px;margin:18px 0 6px;padding-bottom:6px;border-bottom:1px solid #e3e6ec}
+.dt-kv{width:100%;border-collapse:collapse;font-size:14px}
+.dt-kv td{padding:5px 0;vertical-align:top;overflow-wrap:anywhere}.dt-kv td:first-child{font-weight:700;width:44%;padding-right:12px}
+.dt-kv small{display:block;color:#6a7178;font-weight:400}
+.dt-tab{width:100%;border-collapse:collapse;font-size:13.5px}
+.dt-tab th{text-align:left;color:#6a7178;font-weight:600;padding:5px 8px;border-bottom:1px solid #e3e6ec}
+.dt-tab td{padding:5px 8px;border-bottom:1px solid #f0f1f4;vertical-align:top;overflow-wrap:anywhere}
+.dt-filtro{width:100%;height:34px;border:1px solid #cfd4da;border-radius:8px;padding:0 10px;font:inherit;margin:4px 0 8px}
+.dt-nota{font-size:13px;color:#8a5a00;background:#fff7e6;border-radius:8px;padding:8px 10px;margin:10px 0 0}
+.dt-pd{max-height:340px;overflow:auto}
+.dt-btn{display:inline-block;border:0;background:#3b2470;color:#fff;border-radius:8px;padding:6px 14px;font-size:14px;text-decoration:none;margin-top:8px}
+@media (max-width:760px){.dt-cuerpo{grid-template-columns:1fr}.aud-caja{flex-wrap:wrap}}
 </style></head>
 <body>
 <div class="barra">
@@ -190,7 +244,10 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
   </div>
   <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
 </div>
+<section class="aud" id="audio"></section>
 <div id="raiz"></div>
+<dialog id="detalles" aria-labelledby="dt-titulo"></dialog>
+<script type="text/plain" id="audio64">__AUDIO64__</script>
 <script>__PDFJS__</script>
 <script type="text/plain" id="pdfworker">__PDFWORKER__</script>
 <div class="aviso" id="aviso" role="status"></div>
@@ -261,7 +318,7 @@ function R3(){const s=S.d3,f=F[s.flujo];
  <div class="tira"><div class="pines">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${P.filter(p=>p.f===i&&(p.tipo==="tecla"||p.tipo==="sinrespuesta")).map(p=>`<button class="pin ${p.tipo==="sinrespuesta"?"no":""}" style="left:${Math.min(96,Math.max(4,(p.ms-g.ini_ms)/d*100))}%" data-a="d3pin" data-v="${p.id}" title="${p.hora}">${p.tipo==="tecla"?esc(p.valor):"sin resp."}</button>`).join("")}</div>`}).join("")}</div>
  <div class="seg">${F.map((g,i)=>`<button style="--g:${Math.max(1,g.fin_ms-g.ini_ms)};--c:${g.c}" aria-pressed="${i===s.flujo}" data-a="d3flujo" data-v="${i}"><b>${i+1}. ${esc(g.corto)}</b><small>${fmtDur(Math.round((g.fin_ms-g.ini_ms)/1000))}</small></button>`).join("")}</div>
  <div class="reglas"><span>${L.inicio}</span><span>${L.fin}</span></div></div>
- <div class="pest" role="tablist">${tabs.map(([k,t])=>`<button role="tab" aria-selected="${s.tab===k}" data-a="d3tab" data-v="${k}">${t}</button>`).join("")}<button class="arq" data-a="architect" ${f.instancia_id?`title="Abre el Replay de ${esc(f.nombre)} en Architect"`:`disabled title="Volvé a analizar la conversación para tener este botón"`}>Ir a Architect ↗</button></div><div class="panel">`;
+ <div class="pest" role="tablist">${tabs.map(([k,t])=>`<button role="tab" aria-selected="${s.tab===k}" data-a="d3tab" data-v="${k}">${t}</button>`).join("")}<span class="pest-der"><button class="det-b" data-a="detalles">Details</button><button class="arq" data-a="architect" ${f.instancia_id?`title="Abre el Replay de ${esc(f.nombre)} en Architect"`:`disabled title="Volvé a analizar la conversación para tener este botón"`}>Ir a Architect ↗</button></span></div><div class="panel">`;
  const item=p=>`<div class="it ${p.tipo==="tecla"?"k":""} ${p.problema?"no":""} ${s.sel===p.id?"sel":""}" data-k="p${p.id}" data-a="d3item" data-v="${p.id}" tabindex="0"><span class="h">${p.hora}${p.ruta?", "+hl(p.ruta.split(" / ").pop()):""}</span>${p.tipo==="tecla"?`<span class="val">${hl(p.valor)}</span> `:""}${p.tipo==="tecla"?frase(p).replace(/^Marcó <span class="tecla">[^<]*<\/span>( y )?/,""):frase(p)}${s.sel===p.id?detalle(p):""}</div>`;
  if(s.tab==="flujo"){
   const ps=P.filter(p=>p.f===s.flujo&&!p.oculto&&ok(p));
@@ -313,6 +370,8 @@ document.addEventListener("click",e=>{
  if(a==="d3flujo"){S.d3.flujo=+v;S.d3.sel=null;if(["variables","marcas","participante"].includes(S.d3.tab))S.d3.filtro=+v;else if(S.d3.tab!=="tecnico"&&S.d3.tab!=="visio")S.d3.tab="flujo"}
  if(a==="d3pin"){const p=byId[+v];S.d3.flujo=p.f;S.d3.tab="flujo";S.d3.sel=p.id;render();ir("p"+v);return}
  if(a==="architect"){abrirArchitect(F[S.d3.flujo]);return}
+ if(a==="detalles"){abrirDetalles();return}
+ if(a==="d3pin"&&window.AUD)AUD.irA(byId[+v].ms,false);
  if(a==="d3tab")S.d3.tab=v;
  if(a==="d3filtro")S.d3.filtro=+v;
  if(a==="d3item")S.d3.sel=S.d3.sel===+v?null:+v;
@@ -668,6 +727,147 @@ document.addEventListener("click", e => {
   await cargarArchivos(files);
   S.d3.tab = tab; S.d3.flujo = fl; render();
 })();
+
+const EX = __EXTRAS__ || {};
+const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const fechaLarga = iso => iso ? new Date(iso).toLocaleString("es-AR", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "None";
+
+/* ---------------- reproductor ---------------- */
+(function reproductor() {
+  const caja = document.getElementById("audio"), G = EX.grabacion, b64 = document.getElementById("audio64").textContent.trim();
+  if (!G || !b64) {
+    const motivo = EX.grabacion_error || "este informe se generó con una versión anterior del analizador";
+    caja.innerHTML = `<div class="aud-in"><div class="aud-vacio">Sin grabación: ${esc(motivo)}.</div></div>`;
+    return;
+  }
+  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], {type: "audio/mpeg"}));
+  const au = new Audio(url); au.preload = "auto";
+  const t0 = Date.parse(G.startTime || G.originalRecordingStartTime || "") || F[0].ini_ms;
+  let dur = (G.outputDurationMs || 0) / 1000 || (F[F.length - 1].fin_ms - t0) / 1000, picos = null;
+  const ico = {play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z"/></svg>', pausa: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4.5v16H6zM13.5 4H18v16h-4.5z"/></svg>'};
+  const marcas = P.filter(p => p.tipo === "tecla" || p.tipo === "sinrespuesta");
+  caja.innerHTML = `<div class="aud-in"><div class="aud-caja">
+    <button class="aud-play" aria-label="Reproducir o pausar (barra espaciadora)">${ico.play}</button>
+    <div class="aud-centro">
+      <div class="aud-cab"><b>Grabación</b><span class="aud-t">0:00 / ${fmtT(dur)}</span><span>${esc(fechaLarga(G.startTime))}</span><span class="aud-ahora"></span></div>
+      <div class="aud-onda" title="Tocá para ir a ese momento"><canvas></canvas><div class="aud-mks"></div><div class="aud-cabezal" style="left:0"></div></div>
+      <div class="aud-flujos"></div>
+    </div>
+    <div class="aud-lado"><button class="aud-vel" title="Velocidad">x1</button><a href="${url}" download="grabacion_${esc(L.conversation_id.slice(0, 8))}.mp3">Bajar</a></div>
+  </div></div>`;
+  const $ = s => caja.querySelector(s), cv = $("canvas"), onda = $(".aud-onda"), cab = $(".aud-cabezal"), btn = $(".aud-play"), tx = $(".aud-t"), ahora = $(".aud-ahora");
+  const pos = ms => (ms - t0) / 1000;
+  function ubicar() {
+    $(".aud-mks").innerHTML = marcas.map(p => { const x = pos(p.ms) / dur * 100; return x < 0 || x > 100 ? "" :
+      `<button class="aud-mk ${p.tipo === "sinrespuesta" ? "no" : ""}" style="left:${x}%" data-s="${pos(p.ms)}" title="${esc(p.hora)} ${esc(F[p.f].corto)}">${p.tipo === "tecla" ? esc(p.valor) : "sin resp."}</button>`; }).join("");
+    $(".aud-flujos").innerHTML = F.map((f, i) => { const a = Math.max(0, pos(f.ini_ms)), b = Math.min(dur, pos(f.fin_ms)); return b <= a ? "" :
+      `<button style="left:${a / dur * 100}%;width:${(b - a) / dur * 100}%;--c:${f.c}" data-f="${i}" data-s="${a}" title="${esc(f.nombre)} ${f.inicio} a ${f.fin}">${esc(f.corto)}</button>`; }).join("");
+  }
+  function dibujar() {
+    const r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1; if (!r.width) return;
+    cv.width = r.width * dpr; cv.height = r.height * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr);
+    const n = Math.floor(r.width / 3), h = r.height, mitad = h / 2, prog = au.currentTime / dur;
+    for (let i = 0; i < n; i++) {
+      const v = picos ? picos[Math.floor(i / n * picos.length)] || 0 : 0.04;
+      const alto = Math.max(1, v * (h - 4));
+      c.fillStyle = i / n <= prog ? "#3b2470" : "#b9bec9";
+      c.fillRect(i * 3, mitad - alto / 2, 2, alto);
+    }
+    cab.style.left = Math.min(100, prog * 100) + "%";
+    tx.textContent = `${fmtT(au.currentTime)} / ${fmtT(dur)}`;
+    const ms = t0 + au.currentTime * 1000, f = F.find(f => ms >= f.ini_ms && ms <= f.fin_ms);
+    ahora.innerHTML = f ? `<i style="background:${f.c}"></i>Ahora en <b>${esc(f.corto)}</b>` : "";
+  }
+  async function calcularOnda() {
+    try {
+      const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 8000, 8000);
+      const buf = await ctx.decodeAudioData(bytes.buffer.slice(0));
+      dur = buf.duration || dur;
+      const datos = buf.getChannelData(0), N = 1200, paso = Math.floor(datos.length / N) || 1, out = new Float32Array(N);
+      for (let i = 0; i < N; i++) { let m = 0; for (let j = i * paso, k = Math.min(datos.length, j + paso); j < k; j += 4) { const a = Math.abs(datos[j]); if (a > m) m = a; } out[i] = m; }
+      const mx = Math.max(...out) || 1; picos = Array.from(out, v => Math.pow(v / mx, .8));
+    } catch (e) {
+      if (G.onda && G.onda.length) { const mx = Math.max(...G.onda.map(Math.abs)) || 1; picos = G.onda.map(v => Math.abs(v) / mx); }
+    }
+    ubicar(); dibujar();
+  }
+  let anim = 0; const loop = () => { dibujar(); if (!au.paused) anim = requestAnimationFrame(loop); };
+  au.addEventListener("loadedmetadata", () => { if (isFinite(au.duration) && au.duration) { dur = au.duration; ubicar(); dibujar(); } });
+  au.addEventListener("play", () => { btn.innerHTML = ico.pausa; cancelAnimationFrame(anim); loop(); });
+  au.addEventListener("pause", () => { btn.innerHTML = ico.play; dibujar(); });
+  au.addEventListener("ended", () => { btn.innerHTML = ico.play; dibujar(); });
+  btn.addEventListener("click", () => au.paused ? au.play() : au.pause());
+  $(".aud-vel").addEventListener("click", e => { const v = [1, 1.25, 1.5, 2], i = (v.indexOf(au.playbackRate) + 1) % v.length; au.playbackRate = v[i]; e.target.textContent = "x" + v[i]; });
+  const ir = (seg, tocar) => { au.currentTime = Math.max(0, Math.min(dur - 0.05, seg)); dibujar(); if (tocar) au.play(); };
+  let arrastre = false;
+  const desdeMouse = e => { const r = onda.getBoundingClientRect(); ir((e.clientX - r.left) / r.width * dur, false); };
+  onda.addEventListener("mousedown", e => { if (e.target.closest(".aud-mk")) return; arrastre = true; desdeMouse(e); });
+  addEventListener("mousemove", e => { if (arrastre) desdeMouse(e); });
+  addEventListener("mouseup", () => { arrastre = false; });
+  caja.addEventListener("click", e => {
+    const mk = e.target.closest(".aud-mk"); if (mk) { ir(+mk.dataset.s - 2, true); return; }
+    const fl = e.target.closest(".aud-flujos button"); if (fl) { ir(+fl.dataset.s, false); S.d3.flujo = +fl.dataset.f; if (S.d3.tab !== "visio" && S.d3.tab !== "tecnico") S.d3.tab = "flujo"; const y = scrollY; render(); scrollTo(0, y); }
+  });
+  addEventListener("keydown", e => { if (e.key === " " && (e.target === document.body || e.target === btn)) { e.preventDefault(); au.paused ? au.play() : au.pause(); } });
+  addEventListener("resize", () => dibujar());
+  window.AUD = {irA: (ms, tocar) => ir(pos(ms) - 2, tocar)};
+  ubicar(); dibujar(); calcularOnda();
+})();
+
+/* ---------------- ventana Details ---------------- */
+function abrirDetalles() {
+  const dlg = document.getElementById("detalles"), D = EX.detalle, G = EX.grabacion;
+  const kv = filas => `<table class="dt-kv">${filas.map(([k, v, sub]) => `<tr><td>${esc(k)}${sub ? `<small>${esc(sub)}</small>` : ""}</td><td>${v == null || v === "" ? "None" : esc(v)}</td></tr>`).join("")}</table>`;
+  const durTxt = (a, b) => { const s = Math.round((Date.parse(b) - Date.parse(a)) / 1000); return isFinite(s) ? `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : ""; };
+  const sinTel = x => String(x || "").replace(/^tel:/, "").replace(/^sip:/, "").replace(/@.*/, "");
+  const PROP = {customer: "Cliente", external: "Externo", ivr: "IVR", acd: "Cola (ACD)", agent: "Agente", user: "Usuario", workflow: "Workflow", voicemail: "Buzón", station: "Estación", outbound: "Saliente", api: "API"};
+  let h = "", pd = [];
+  if (D) {
+    const parts = D.participants || [];
+    const corte = pp => { let r = ""; for (const s of pp.sessions || []) for (const g of s.segments || []) if (g.disconnectType) r = g.disconnectType; return r; };
+    const nombre = pp => pp.participantName || sinTel((pp.sessions || [])[0] && (pp.sessions[0].ani || pp.sessions[0].addressFrom)) || pp.purpose;
+    const internos = parts.filter(pp => ["agent", "user"].includes(pp.purpose)), externos = parts.filter(pp => ["customer", "external"].includes(pp.purpose));
+    const media = ((parts.find(pp => pp.sessions && pp.sessions.length) || {}).sessions || [{}])[0].mediaType;
+    const dir = {inbound: "Inbound", outbound: "Outbound"}[(D.originatingDirection || "").toLowerCase()] || D.originatingDirection;
+    h += `<section><h3>Interaction Metrics</h3>${kv([
+      ["Interaction Type", {voice: "Call", chat: "Chat", email: "Email", message: "Message", callback: "Callback"}[media] || media || "Call"],
+      ["Interaction ID", D.conversationId || L.conversation_id], ["External Tag", D.externalTag || L.external_tag],
+      ["Start Time", fechaLarga(D.conversationStart)], ["End Time", fechaLarga(D.conversationEnd)],
+      ["Direction", dir], ["Duration", durTxt(D.conversationStart, D.conversationEnd)],
+      ["Internal Participant(s)", internos.map(nombre).join(", ") || "", "Disconnect Reason: " + (internos.map(corte).filter(Boolean).join(", ") || "-")],
+      ["External Participant(s)", externos.map(nombre).join(", ") || "", "Disconnect Reason: " + (externos.map(corte).filter(Boolean).join(", ") || "-")],
+    ])}</section>`;
+    h += grabacionHTML(G);
+    h += `<section class="ancho"><h3>Participantes</h3><table class="dt-tab"><thead><tr><th>Tipo</th><th>Nombre / número</th><th>Entró</th><th>Salió</th><th>Motivo de corte</th></tr></thead><tbody>${parts.map(pp => {
+      const segs = (pp.sessions || []).flatMap(s => s.segments || []), ini = segs.map(g => g.segmentStart).filter(Boolean).sort()[0], fin = segs.map(g => g.segmentEnd).filter(Boolean).sort().pop();
+      return `<tr><td>${esc(PROP[pp.purpose] || pp.purpose)}</td><td>${esc(nombre(pp))}</td><td>${ini ? new Date(ini).toLocaleTimeString("es-AR", {hour12: false}) : ""}</td><td>${fin ? new Date(fin).toLocaleTimeString("es-AR", {hour12: false}) : ""}</td><td>${esc(corte(pp))}</td></tr>`; }).join("")}</tbody></table></section>`;
+    for (const pp of parts) for (const [k, v] of Object.entries(pp.attributes || {})) pd.push([nombre(pp), k, v]);
+  } else {
+    h += `<section><h3>Interaction Metrics</h3>${kv([["Interaction ID", L.conversation_id], ["External Tag", L.external_tag], ["Start Time", L.fecha + " " + L.inicio], ["End Time", L.fecha + " " + L.fin], ["Duration", fmtT(L.duracion_s)], ["ANI", L.ani]])}
+      <p class="dt-nota">Faltan datos de Genesys: ${esc(EX.detalle_error || "este informe se generó con una versión anterior del analizador")}.</p></section>`;
+    h += grabacionHTML(G);
+    pd = PART.filter(d => d.accion === "Guardó").map(d => [F[d.f].corto, d.nombre, d.valor]);
+  }
+  h += `<section class="ancho"><h3>Participant Data (${pd.length})</h3><input class="dt-filtro" placeholder="Filtrar datos…" aria-label="Filtrar Participant Data"><div class="dt-pd"><table class="dt-tab"><thead><tr><th>Participante</th><th>Dato</th><th>Valor</th></tr></thead><tbody>${pd.map(([a, k, v]) => `<tr data-s="${esc((a + " " + k + " " + v).toLowerCase())}"><td>${esc(a)}</td><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join("") || '<tr><td colspan="3">Sin datos.</td></tr>'}</tbody></table></div></section>`;
+  h += `<section class="ancho"><a class="dt-btn" href="${esc(LINK)}" target="_blank" rel="noopener">Abrir la interacción en Genesys ↗</a></section>`;
+  dlg.innerHTML = `<div class="dt-cab"><h2 id="dt-titulo">Details</h2><span>${esc(L.conversation_id)}</span><button class="x" aria-label="Cerrar">×</button></div><div class="dt-cuerpo">${h}</div>`;
+  dlg.querySelector(".x").onclick = () => dlg.close();
+  dlg.onclick = e => { if (e.target === dlg) dlg.close(); };
+  dlg.querySelector(".dt-filtro").oninput = e => { const q = e.target.value.toLowerCase(); dlg.querySelectorAll(".dt-pd tr[data-s]").forEach(tr => tr.hidden = q && !tr.dataset.s.includes(q)); };
+  dlg.showModal();
+}
+function grabacionHTML(G) {
+  if (!G) return `<section><h3>Recording Information</h3><p class="dt-nota">Sin grabación: ${esc(EX.grabacion_error || "este informe se generó con una versión anterior del analizador")}.</p></section>`;
+  const f = x => x ? new Date(x).toLocaleDateString("es-AR") : "None";
+  const link = document.querySelector(".aud-lado a");
+  return `<section><h3>Recording Information</h3><table class="dt-kv">${[
+    ["Recording Role", G.recordingFileRole], ["Inicio", fechaLarga(G.startTime)], ["Fin", fechaLarga(G.endTime)],
+    ["Duración", G.outputDurationMs ? fmtT(G.outputDurationMs / 1000) : ""], ["Estado del archivo", G.fileState],
+    ["Archive Date", f(G.archiveDate)], ["Delete Date", f(G.deleteDate)], ["Exported Date", f(G.exportedDate || G.exportDate)],
+    ["Grabaciones en la llamada", G.cantidad]].map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v == null || v === "" ? "None" : esc(v)}</td></tr>`).join("")}</table>
+    ${link ? `<a class="dt-btn" href="${link.href}" download="${esc(link.getAttribute("download"))}">Download</a>` : ""}</section>`;
+}
 
 render();
 </script>

@@ -28,6 +28,18 @@ USO
        - "Copiar resumen": copia el recorrido en texto para tu registro de bugs.
        - "Abrir en Genesys": vuelve a la interacción original.
 
+GRABACIÓN Y DETAILS
+  - Arriba del informe está la grabación: la onda, las teclas marcadas sobre el
+    audio y los flujos en colores. Tocá una tecla para escucharla (arranca 2 s
+    antes) o un flujo para ir a ese momento. Barra espaciadora: play / pausa.
+  - "Details" (al lado de "Ir a Architect") muestra los datos de la interacción:
+    métricas, participantes y motivo de corte, Participant Data y grabación.
+  - Permisos que necesita el rol del OAuth para esto:
+      Recording > Recording > View              (grabación)
+      Analytics > Conversation Detail > View    (Details)
+      Conversation > Communication > View       (Participant Data completo, opcional)
+    Si falta alguno, el informe sale igual y avisa qué no pudo traer.
+
 VISIO DEL FLUJO (camino dibujado)
   - En el informe, tocá "Cargar Visio (PDF)" (arriba a la derecha) y elegí el
     PDF del Visio de un flujo. También podés arrastrar el PDF a la página.
