@@ -11,3 +11,4 @@ config.json
 # Python
 __pycache__/
 *.pyc
+cache_prompts.json

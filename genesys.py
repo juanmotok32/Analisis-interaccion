@@ -135,8 +135,7 @@ class Genesys:
                 raise ErrorGenesys(f"Genesys no pudo preparar los datos del flujo {instance_id}.")
             if time.time() - inicio > espera_max:
                 raise ErrorGenesys("Genesys tardó demasiado en preparar los datos. Probá de nuevo.")
-            self.log(f"   Genesys está preparando los datos (estado: {job.get('jobState') or '?'})…")
-            time.sleep(1.5)
+            time.sleep(0.6)
             job_id = job.get("id")
             job = self._http("GET", f"{self.api}/api/v2/flows/instances/jobs/{job_id}")
         # La URL de descarga es pre-firmada: se pide SIN el token.
@@ -171,7 +170,7 @@ class Genesys:
             if time.time() - inicio > espera_max:
                 raise ErrorGenesys("Genesys tardó demasiado en preparar la grabación.")
             self.log("   Genesys está preparando el audio…")
-            time.sleep(3)
+            time.sleep(1.5)
         audios = [r for r in lista if (r.get("media") or "audio") == "audio"]
         if not audios:
             raise ErrorGenesys("La llamada no tiene grabación de audio.")

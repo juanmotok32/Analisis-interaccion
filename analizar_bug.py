@@ -10,6 +10,8 @@ import os
 import re
 import sys
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 import traceback
 import webbrowser
 from datetime import datetime
@@ -28,6 +30,9 @@ CARPETA_CRUDOS = CARPETA / "datos_crudos"
 CONFIG = Path(os.environ.get("APPDATA") or Path.home()) / "AnalizadorBugs" / "config.json"
 REGION_DEFECTO = "sae1.pure.cloud"
 HISTORIAL = CARPETA / "historial.json"
+CACHE_PROMPTS = CARPETA / "cache_prompts.json"   # el texto de los audios casi no cambia: se guarda 7 días
+DIAS_CACHE = 7
+HILOS = 6                                        # pedidos a Genesys en paralelo
 CARPETA_VISIOS = CARPETA / "visios"
 
 
@@ -89,15 +94,23 @@ def analizar(link, cfg, avisar, log):
             f"({(inst.get('startDateTime') or '')[11:19]} UTC)" + (f"  ⚠ {error}" if error else ""))
     crudos = CARPETA_CRUDOS / conv
     crudos.mkdir(parents=True, exist_ok=True)
-    registros = []
-    for n, inst in enumerate(instancias, 1):
+    pool = ThreadPoolExecutor(max_workers=HILOS)
+    # la grabación y los datos de la interacción no dependen de nada: se piden ya, en paralelo
+    fut_extras = pool.submit(buscar_extras, g, conv, lambda t: log(t, "titulo"), log)
+
+    avisar(f"Leyendo los {len(instancias)} flujos en paralelo…")
+    listos = [0]
+    def leer(n_inst):
+        n, inst = n_inst
         nombre = inst.get("flowName") or inst.get("id")
-        avisar(f"Leyendo flujo {n} de {len(instancias)}: {nombre}")
         datos = g.datos_ejecucion(inst["id"])
         registro = {"instancia": inst, "datos": datos}
         (crudos / f"{n:02d}_{_seguro(nombre)}.json").write_text(
             json.dumps(registro, indent=2, ensure_ascii=False), encoding="utf-8")
-        registros.append(registro)
+        listos[0] += 1
+        avisar(f"Flujos leídos: {listos[0]} de {len(instancias)} ({nombre})")
+        return registro
+    registros = list(pool.map(leer, enumerate(instancias, 1)))   # mantiene el orden original
 
     avisar("Ordenando lo que pasó en la llamada…")
     m = modelo.construir(registros, conv)
@@ -113,19 +126,21 @@ def analizar(link, cfg, avisar, log):
         log(f"   ⚠ {x['texto']}", "err")
     log(f"   Final: {m['llamada']['final']}", "ok")
 
-    avisar("Buscando el texto de los audios…")
-    textos = {}
     codigos = sorted({a["codigo"] for p in m["pasos"] for lista in (p.get("audios"), p.get("pidio"))
                       for a in (lista or []) if a.get("t") == "prompt"})
-    for n, codigo in enumerate(codigos, 1):
-        avisar(f"Buscando el texto de los audios… ({n} de {len(codigos)})")
-        texto = g.texto_prompt(codigo)
-        if texto:
-            textos[codigo] = texto
+    cache = leer_cache_prompts()
+    faltan = [c for c in codigos if c not in cache]
+    avisar(f"Buscando el texto de los audios… ({len(codigos) - len(faltan)} ya guardados, {len(faltan)} a pedir)")
+    for codigo, texto in zip(faltan, pool.map(g.texto_prompt, faltan)):
+        cache[codigo] = {"texto": texto, "fecha": time.time()}
         log(f"   {codigo}: {texto[:80] or '(sin texto)'}")
+    guardar_cache_prompts(cache)
+    textos = {c: cache[c]["texto"] for c in codigos if cache.get(c, {}).get("texto")}
 
     visios = buscar_visios(m, log)
-    extras = buscar_extras(g, conv, avisar, log)
+    avisar("Esperando la grabación…" if not fut_extras.done() else "Armando el informe…")
+    extras = fut_extras.result()
+    pool.shutdown(wait=False)
 
     avisar("Armando el informe…")
     html = informe.generar(m, textos, link.strip(), g.region, visios, extras)
@@ -144,6 +159,22 @@ def analizar(link, cfg, avisar, log):
         "informe": str(archivo),
     })
     return archivo
+
+
+def leer_cache_prompts():
+    try:
+        datos = json.loads(CACHE_PROMPTS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    limite = time.time() - DIAS_CACHE * 86400
+    return {k: v for k, v in datos.items() if isinstance(v, dict) and v.get("fecha", 0) > limite}
+
+
+def guardar_cache_prompts(cache):
+    try:
+        CACHE_PROMPTS.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def buscar_extras(g, conv, avisar, log):
