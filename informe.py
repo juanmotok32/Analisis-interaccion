@@ -185,7 +185,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
   <div class="nom">Recorrido de la llamada<small id="sub"></small></div>
   <div class="buscar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-    <input id="q" type="search" placeholder="Buscar en toda la llamada: tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
+    <input id="q" type="search" placeholder="Buscar en toda la llamada (Ctrl+F): tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
     <div class="resultados" id="res"></div>
   </div>
   <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
@@ -318,6 +318,7 @@ document.addEventListener("click",e=>{
  if(a==="d3item")S.d3.sel=S.d3.sel===+v?null:+v;
  const y=window.scrollY;render();window.scrollTo(0,y);
 });
+window.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey&&(e.key==="f"||e.key==="F")){e.preventDefault();const q=document.getElementById("q");q.focus();q.select()}},true);
 document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.matches("[tabindex='0'][data-a]")){e.preventDefault();e.target.click()}
  if(e.key==="Escape")cerrarRes()});
 

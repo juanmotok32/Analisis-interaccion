@@ -102,6 +102,8 @@ def construir(registros, conversation_id):
 
         def recorrer(ex, ruta):
             for it in ex or []:
+                if not isinstance(it, dict):
+                    continue
                 for t, b in it.items():
                     if not isinstance(b, dict):
                         continue
@@ -161,7 +163,7 @@ def construir(registros, conversation_id):
                         p["detalle"] += [[i.get("inputName"), val(i.get("value"))] for i in ins]
                         recorrer(b.get("execution"), ruta + [cm.get("flowName", "Módulo")])
 
-                    elif t == "startedCommonModule":
+                    elif t in ("startedCommonModule", "startedTask", "startedMenu", "startedState"):
                         for v in b.get("variables") or []:
                             if v.get("value") not in (None, "", [], {}):
                                 var(v["variableName"], v["value"], iso, "Entrada del módulo", ruta)
@@ -255,8 +257,11 @@ def construir(registros, conversation_id):
                         p = nuevo("decision", nombre_acc, iso, ruta, oculto=True, texto=salida, resultado=salida)
                         p["detalle"] += [["Salida", salida], ["Tracking", b.get("trackingId")]]
 
-                    if t in ("eventLoop", "actionLoop") and isinstance(b.get("execution"), list):
-                        recorrer(b["execution"], ruta)
+                    # cualquier otro bloque con pasos adentro (loops, menús, eventos, búsquedas...): se recorre igual
+                    if t not in ("actionCallTask", "actionCallCommonModule", "actionCollectInput"):
+                        for clave, sub in b.items():
+                            if clave in ("execution", "executionItems", "branches", "paths") and isinstance(sub, list):
+                                recorrer(sub, ruta + ([nombre_acc] if nombre_acc and nombre_acc not in GENERICOS and t.startswith("action") else []))
 
         recorrer(fl.get("execution"), [])
         flujo["n_pasos"] = sum(1 for p in pasos if p["f"] == fi and not p.get("oculto"))
