@@ -144,6 +144,8 @@ def analizar(link, cfg, avisar, log):
             if p["tipo"] in ("tecla", "sinrespuesta", "transfer", "datos") or p["problema"]:
                 extra = p.get("valor") or p.get("destino") or p.get("resultado") or ""
                 log(f"     {p['hora']}  {p['titulo'][:40]:<40} {extra}", "err" if p["problema"] else "")
+    for x in m.get("lectura") or []:
+        log(f"   ⚠ {x}", "err")
     for x in m["problemas"]:
         log(f"   ⚠ {x['texto']}", "err")
     log(f"   Final: {m['llamada']['final']}", "ok")
