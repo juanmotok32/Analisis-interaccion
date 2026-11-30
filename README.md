@@ -5,7 +5,7 @@ Analizador de bugs de flujos IVR de Genesys Cloud. Le pegás el link de una inte
 ## Uso
 
 1. Instalar Python desde https://www.python.org/downloads/ (tildar "Add Python to PATH").
-2. Doble clic en `analizar_bug.bat`.
+2. Doble clic en `ejecutar.bat`.
 3. La primera vez carga el Client ID y el Client Secret del OAuth (quedan en `%APPDATA%\AnalizadorBugs\config.json`, fuera del repo).
 4. Pegar el link de la interacción y tocar **Analizar**.
 

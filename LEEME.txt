@@ -13,7 +13,7 @@ INSTALACIÓN (una sola vez)
   No hay que instalar nada más.
 
 USO
-  1. Doble clic en  analizar_bug.bat
+  1. Doble clic en  ejecutar.bat
   2. La primera vez te pide el Client ID y el Client Secret del OAuth
      (InteraxaPS_Archy_log). Quedan guardados solo en tu compu.
   3. Pegá el link de la interacción (botón "Pegar") y tocá "Analizar".
