@@ -377,12 +377,11 @@ class App:
 
         abajo = tk.Frame(marco, bg="#f4f5f9")
         abajo.pack(side="bottom", fill="x", pady=(8, 0), before=cab)
-        for texto, cmd in (("Cambiar credenciales", self.pedir_credenciales),
-                           ("Abrir carpeta de informes", self.abrir_informes)):
-            l = tk.Label(abajo, text=texto, font=("Segoe UI", 9, "underline"), fg="#6b7085",
-                         bg="#f4f5f9", cursor="hand2")
-            l.pack(side="left", padx=(0, 16))
-            l.bind("<Button-1>", lambda e, c=cmd: c())
+        est.configure("Abajo.TButton", font=("Segoe UI", 10, "bold"), padding=(14, 7))
+        ttk.Button(abajo, text="🔑  Cambiar credenciales", style="Abajo.TButton",
+                   command=self.pedir_credenciales).pack(side="left")
+        ttk.Button(abajo, text="📁  Abrir carpeta de informes", style="Abajo.TButton",
+                   command=self.abrir_informes).pack(side="left", padx=(10, 0))
 
         if not leer_config().get("client_secret"):
             root.after(300, self.pedir_credenciales)
