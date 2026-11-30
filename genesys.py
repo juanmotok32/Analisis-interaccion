@@ -15,6 +15,7 @@ UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 class ErrorGenesys(Exception):
     """Error con un mensaje entendible para el usuario."""
+    codigo = None
 
 
 def extraer_conversation_id(texto):
@@ -96,6 +97,7 @@ class Genesys:
             raise ErrorGenesys("El Client ID o el Client Secret no son válidos. "
                                "Tocá «Cambiar credenciales» y cargalos de nuevo.\n\n" + str(e))
         self.token = r.get("access_token")
+        self.expira = time.time() + int(r.get("expires_in") or 3600)
         if not self.token:
             raise ErrorGenesys("Genesys no devolvió un token. Revisá las credenciales.")
 
@@ -135,7 +137,7 @@ class Genesys:
                 raise ErrorGenesys(f"Genesys no pudo preparar los datos del flujo {instance_id}.")
             if time.time() - inicio > espera_max:
                 raise ErrorGenesys("Genesys tardó demasiado en preparar los datos. Probá de nuevo.")
-            time.sleep(0.6)
+            time.sleep(0.3)
             job_id = job.get("id")
             job = self._http("GET", f"{self.api}/api/v2/flows/instances/jobs/{job_id}")
         # La URL de descarga es pre-firmada: se pide SIN el token.
@@ -192,6 +194,33 @@ class Genesys:
         return meta, audio
 
     # ------------------------------------------------------- Texto de prompts
+    def textos_prompts(self, nombres):
+        """Texto de varios prompts en un solo pedido (hasta 25 por pedido). Los que no vengan
+        completos se piden de a uno. Devuelve {nombre: texto}."""
+        nombres = [n for n in dict.fromkeys(nombres) if n]
+        out = {}
+        for i in range(0, len(nombres), 25):
+            lote = nombres[i:i + 25]
+            q = "&".join("name=" + urllib.parse.quote(n) for n in lote)
+            try:
+                r = self._http("GET", f"{self.api}/api/v2/architect/prompts?pageSize=100&{q}")
+            except ErrorGenesys:
+                r = {}
+            por_nombre = {(p.get("name") or "").lower(): p for p in r.get("entities") or []}
+            for n in lote:
+                p = por_nombre.get(n.lower())
+                texto = _texto_de_recursos(p.get("resources") or []) if p else ""
+                if not texto and p and p.get("description"):
+                    texto = p["description"]
+                if texto:
+                    out[n] = texto
+                    self._cache_prompts[n] = texto
+        # lo que no vino (o Genesys no aceptó varios nombres juntos): de a uno
+        for n in nombres:
+            if n not in out:
+                out[n] = self.texto_prompt(n)
+        return out
+
     def texto_prompt(self, nombre):
         """Devuelve el texto (TTS) en español de un prompt de usuario, si existe."""
         if nombre in self._cache_prompts:
@@ -248,7 +277,22 @@ def _motivo_403(detalle):
     return msg[:200]
 
 
+def _texto_de_recursos(recursos):
+    recursos = sorted(recursos, key=lambda x: 0 if (x.get("language") or "").lower().startswith("es") else 1)
+    for res in recursos:
+        texto = res.get("ttsString") or res.get("text") or ""
+        if texto:
+            return texto
+    return ""
+
+
 def _error_http(codigo, detalle, url):
+    e = _error_http_texto(codigo, detalle, url)
+    e.codigo = codigo
+    return e
+
+
+def _error_http_texto(codigo, detalle, url):
     if codigo == 401:
         return ErrorGenesys("Genesys rechazó el acceso (401). El token o las credenciales no son válidos.")
     if codigo == 403:

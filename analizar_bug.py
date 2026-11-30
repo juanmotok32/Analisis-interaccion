@@ -32,7 +32,7 @@ REGION_DEFECTO = "sae1.pure.cloud"
 HISTORIAL = CARPETA / "historial.json"
 CACHE_PROMPTS = CARPETA / "cache_prompts.json"   # el texto de los audios casi no cambia: se guarda 7 días
 DIAS_CACHE = 7
-HILOS = 6                                        # pedidos a Genesys en paralelo
+HILOS = 10                                       # pedidos a Genesys en paralelo
 CARPETA_VISIOS = CARPETA / "visios"
 
 
@@ -70,16 +70,27 @@ def guardar_config(cfg):
 
 # ------------------------------------------------------------ análisis
 def analizar(link, cfg, avisar, log):
+    T = {"inicio": time.time()}
     conv = genesys.extraer_conversation_id(link)
     log(f"ConversationId: {conv}", "ok")
     g = genesys.Genesys(cfg["client_id"], cfg["client_secret"], cfg.get("region") or REGION_DEFECTO, log=log)
 
     avisar("Conectando con Genesys…")
-    g.login()
-    log("Login OK ✓", "ok")
+    if usar_token_guardado(g):
+        log("Login OK ✓ (sesión guardada)", "ok")
+    else:
+        g.login(); guardar_token(g)
+        log("Login OK ✓", "ok")
 
     avisar("Buscando los flujos de la conversación…")
-    instancias = g.buscar_flujos(conv)
+    try:
+        instancias = g.buscar_flujos(conv)
+    except genesys.ErrorGenesys as e:
+        if e.codigo != 401:
+            raise
+        g.login(); guardar_token(g)          # la sesión guardada venció: se renueva y se reintenta
+        instancias = g.buscar_flujos(conv)
+    T["busqueda"] = time.time()
     if not instancias:
         raise genesys.ErrorGenesys(
             "No encontré flujos para esta conversación.\n\n"
@@ -95,8 +106,17 @@ def analizar(link, cfg, avisar, log):
     crudos = CARPETA_CRUDOS / conv
     crudos.mkdir(parents=True, exist_ok=True)
     pool = ThreadPoolExecutor(max_workers=HILOS)
-    # la grabación y los datos de la interacción no dependen de nada: se piden ya, en paralelo
-    fut_extras = pool.submit(buscar_extras, g, conv, lambda t: log(t, "titulo"), log)
+    # la grabación y los datos de la interacción no dependen de nada: se piden ya, cada uno por su lado
+    fut_det = pool.submit(buscar_detalle, g, conv, log)
+    fut_rec = pool.submit(buscar_grabacion, g, conv, log)
+    cache = leer_cache_prompts()
+    pedidos, futs_prompts, candado = set(), [], threading.Lock()
+    def pedir_textos(codigos_nuevos):     # se piden apenas aparecen en un flujo, sin esperar al resto
+        with candado:
+            nuevos = [c for c in codigos_nuevos if c not in cache and c not in pedidos]
+            pedidos.update(nuevos)
+        if nuevos:
+            futs_prompts.append(pool.submit(g.textos_prompts, nuevos))
 
     avisar(f"Leyendo los {len(instancias)} flujos en paralelo…")
     listos = [0]
@@ -104,6 +124,7 @@ def analizar(link, cfg, avisar, log):
         n, inst = n_inst
         nombre = inst.get("flowName") or inst.get("id")
         datos = g.datos_ejecucion(inst["id"])
+        pedir_textos(re.findall(r'"promptName"\s*:\s*"Prompt\.([^"]+)"', json.dumps(datos)))
         registro = {"instancia": inst, "datos": datos}
         (crudos / f"{n:02d}_{_seguro(nombre)}.json").write_text(
             json.dumps(registro, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -111,6 +132,7 @@ def analizar(link, cfg, avisar, log):
         avisar(f"Flujos leídos: {listos[0]} de {len(instancias)} ({nombre})")
         return registro
     registros = list(pool.map(leer, enumerate(instancias, 1)))   # mantiene el orden original
+    T["flujos"] = time.time()
 
     avisar("Ordenando lo que pasó en la llamada…")
     m = modelo.construir(registros, conv)
@@ -128,18 +150,21 @@ def analizar(link, cfg, avisar, log):
 
     codigos = sorted({a["codigo"] for p in m["pasos"] for lista in (p.get("audios"), p.get("pidio"))
                       for a in (lista or []) if a.get("t") == "prompt"})
-    cache = leer_cache_prompts()
-    faltan = [c for c in codigos if c not in cache]
-    avisar(f"Buscando el texto de los audios… ({len(codigos) - len(faltan)} ya guardados, {len(faltan)} a pedir)")
-    for codigo, texto in zip(faltan, pool.map(g.texto_prompt, faltan)):
-        cache[codigo] = {"texto": texto, "fecha": time.time()}
-        log(f"   {codigo}: {texto[:80] or '(sin texto)'}")
+    pedir_textos(codigos)                 # por si alguno no apareció al leer los flujos
+    avisar(f"Textos de los audios: {len(codigos) - len(pedidos)} ya guardados, {len(pedidos)} pedidos a Genesys")
+    for f in list(futs_prompts):
+        for codigo, texto in f.result().items():
+            cache[codigo] = {"texto": texto, "fecha": time.time()}
+            log(f"   {codigo}: {texto[:80] or '(sin texto)'}")
     guardar_cache_prompts(cache)
     textos = {c: cache[c]["texto"] for c in codigos if cache.get(c, {}).get("texto")}
+    T["audios"] = time.time()
 
     visios = buscar_visios(m, log)
-    avisar("Esperando la grabación…" if not fut_extras.done() else "Armando el informe…")
-    extras = fut_extras.result()
+    if not (fut_det.done() and fut_rec.done()):
+        avisar("Esperando la grabación…")
+    extras = {**fut_det.result(), **fut_rec.result()}
+    T["grabacion"] = time.time()
     pool.shutdown(wait=False)
 
     avisar("Armando el informe…")
@@ -149,6 +174,11 @@ def analizar(link, cfg, avisar, log):
     archivo.write_text(html, encoding="utf-8")
     log(f"Datos crudos guardados en: {crudos}")
     log(f"Informe listo: {archivo}", "ok")
+    T["fin"] = time.time()
+    d = lambda a, b: f"{T[b] - T[a]:.1f} s"
+    log(f"⏱ Total {d('inicio', 'fin')}  ·  login y búsqueda {d('inicio', 'busqueda')}  ·  flujos {d('busqueda', 'flujos')}"
+        f"  ·  textos de audio {d('flujos', 'audios')}  ·  espera de grabación {d('audios', 'grabacion')}"
+        f"  ·  informe {d('grabacion', 'fin')}", "ok")
     agregar_historial({
         "fecha": datetime.now().strftime("%d/%m/%Y %H:%M"),
         "conv": conv,
@@ -177,17 +207,44 @@ def guardar_cache_prompts(cache):
         pass
 
 
-def buscar_extras(g, conv, avisar, log):
-    """Grabación y datos de la interacción. Si falta un permiso, el informe sale igual sin esa parte."""
+TOKEN = CONFIG.parent / "sesion.json"
+
+
+def usar_token_guardado(g):
+    """Reusa el token de la corrida anterior si le quedan más de 5 minutos (ahorra el login)."""
+    try:
+        t = json.loads(TOKEN.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    if t.get("cliente") == g.client_id and t.get("region") == g.region and t.get("expira", 0) > time.time() + 300:
+        g.token, g.expira = t["token"], t["expira"]
+        return True
+    return False
+
+
+def guardar_token(g):
+    try:
+        TOKEN.parent.mkdir(parents=True, exist_ok=True)
+        TOKEN.write_text(json.dumps({"cliente": g.client_id, "region": g.region, "token": g.token,
+                                     "expira": getattr(g, "expira", time.time() + 3000)}), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def buscar_detalle(g, conv, log):
     extras = {}
-    avisar("Buscando los datos de la interacción…")
     try:
         extras["detalle"] = g.detalle_conversacion(conv)
         log("   Datos de la interacción ✓", "ok")
     except genesys.ErrorGenesys as e:
         extras["detalle_error"] = str(e).splitlines()[0]
         log(f"   Sin datos de la interacción: {extras['detalle_error']}", "err")
-    avisar("Descargando la grabación…")
+    return extras
+
+
+def buscar_grabacion(g, conv, log):
+    """Si falta un permiso, el informe sale igual sin la grabación."""
+    extras = {}
     try:
         meta, audio = g.grabacion(conv)
         meta["b64"] = base64.b64encode(audio).decode("ascii")
