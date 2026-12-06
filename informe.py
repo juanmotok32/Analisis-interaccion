@@ -114,6 +114,12 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .d3 .seg button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--c)}
 .d3 .seg b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d3 .seg small{font-size:12px;opacity:.9}
+.d3 .mods{position:relative;height:var(--alto,24px);display:flex;gap:4px;margin-top:6px}
+.d3 .mods>div{position:relative;flex:var(--g) 1 0;min-width:64px}
+.d3 .mod{position:absolute;height:22px;min-width:max-content;padding:0 8px;border:1px solid var(--c);border-radius:6px;background:#fff;color:#232a36;font-size:11.5px;font-weight:600;line-height:20px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.d3 .mod:hover,.d3 .mod.on{background:var(--c);color:#fff}
+.mod-filtro{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#f1ecfa;font-size:14px}
+.mod-filtro button{border:1px solid #3b2470;background:#fff;color:#3b2470;border-radius:6px;padding:3px 10px;font-size:13px;cursor:pointer}
 .d3 .reglas{display:flex;justify-content:space-between;font-size:12px;color:#7b8496;margin-top:6px}
 .d3 .pest{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}
 .d3 .pest button{border:0;background:#dde2ec;color:#3a4357;padding:8px 16px;border-radius:99px;font-size:15px}
@@ -279,7 +285,7 @@ F.forEach(f=>f.c=COLOR[f.corto]||"#58606b");
 const KIND={tecla:"Marcó",sinrespuesta:"Sin respuesta",audio:"Escuchó",tarea:"Tarea",modulo:"Módulo común",datos:"Consulta a sistema",tabla:"Tabla de datos",transfer:"Transferencia",participante:"Datos del participante",tag:"External Tag",marca:"Marca",fin:"Fin del flujo",decision:"Decisión"};
 let Q="";
 const TX = __TEXTOS__, LINK = __LINK__, REGION = __REGION__;
-const S={d3:{flujo:0,tab:"flujo",sel:null,filtro:-1,soloMod:false}};
+const S={d3:{flujo:0,tab:"flujo",sel:null,filtro:-1,soloMod:false,mod:null}};
 
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function hl(s){s=String(s??"");if(!Q)return esc(s);const low=s.toLowerCase();let o="",i=0,j;while((j=low.indexOf(Q,i))>=0){o+=esc(s.slice(i,j))+"<mark>"+esc(s.slice(j,j+Q.length))+"</mark>";i=j+Q.length}return o+esc(s.slice(i))}
@@ -343,16 +349,24 @@ const notas=()=>`<ul>${M.notas.map(n=>`<li>${esc(n)}</li>`).join("")}</ul>`;
 const resumenFrase=()=>`El ${L.fecha} a las ${L.inicio.slice(0,5)} llamó el <b>${esc(L.ani)}</b>. Pasó por <b>${F.length} flujos</b> en ${fmtDur(L.duracion_s)}, marcó <b>${L.n_teclas} veces</b> y la llamada terminó porque <b>${esc(L.final.replace("El cliente cortó","el cliente cortó"))}</b>, después de escuchar el último menú tres veces sin responder.`;
 
 /* ---------------- 3. LÍNEA DE VIDA ---------------- */
+const MODS=(()=>{const out=[];P.filter(p=>p.tipo==="modulo").forEach(m=>{
+  const prox=P.find(q=>q.f===m.f&&q.tipo==="modulo"&&q.titulo===m.titulo&&q.ms>m.ms);   // la misma llamada otra vez cierra esta
+  const dentro=P.filter(q=>q.f===m.f&&q.id!==m.id&&q.ms>=m.ms&&(!prox||q.ms<prox.ms)&&(q.ruta||"").split(" / ").includes(m.titulo));
+  out.push({id:m.id,f:m.f,nombre:m.titulo,ini:m.ms,fin:Math.max(m.ms,...dentro.map(q=>q.ms)),ids:new Set([m.id,...dentro.map(q=>q.id)])})});return out})();
+const corto=n=>n.replace(/^(UCM|UFC)_(AR_)?(INB_)?/,"");
 function R3(){const s=S.d3,f=F[s.flujo];
  const tabs=[["flujo","Este flujo"],["visio",VIS[f.nombre]?"Visio (cargado)":"Visio"],["variables",`Variables (${VARS.length})`],["marcas",`Marcas (${MAR.length})`],["participante",`Datos del participante (${PART.length})`],["tecnico","Pasos técnicos"],["notas","Sobre estos datos"]];
  let h=`<div class="zona"><div class="titulo"><h2>${esc(L.final)}</h2><span>${L.fecha}, ${L.inicio} a ${L.fin} (${fmtDur(L.duracion_s)})</span><span>ANI ${esc(L.ani)}</span><span>External Tag ${esc(L.external_tag||"")}</span><span>${L.n_teclas} teclas, ${PROB.length} problemas</span></div>
  <div class="tira"><div class="pines">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${P.filter(p=>p.f===i&&(p.tipo==="tecla"||p.tipo==="sinrespuesta")).map(p=>`<button class="pin ${p.tipo==="sinrespuesta"?"no":""}" style="left:${Math.min(96,Math.max(4,(p.ms-g.ini_ms)/d*100))}%" data-a="d3pin" data-v="${p.id}" title="${p.hora}">${p.tipo==="tecla"?esc(p.valor):"sin resp."}</button>`).join("")}</div>`}).join("")}</div>
  <div class="seg">${F.map((g,i)=>`<button style="--g:${Math.max(1,g.fin_ms-g.ini_ms)};--c:${g.c}" aria-pressed="${i===s.flujo}" data-a="d3flujo" data-v="${i}"><b>${i+1}. ${esc(g.corto)}</b><small>${fmtDur(Math.round((g.fin_ms-g.ini_ms)/1000))}</small></button>`).join("")}</div>
+ ${MODS.length?`<div class="mods">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${MODS.filter(m=>m.f===i).map(m=>`<button class="mod ${s.mod===m.id?"on":""}" style="left:${Math.max(0,(m.ini-g.ini_ms)/d*100)}%;width:${Math.max(0,(m.fin-m.ini)/d*100)}%;max-width:max(150px,${Math.max(0,(m.fin-m.ini)/d*100)}%);--c:${g.c}" data-a="d3mod" data-v="${m.id}" title="${esc(m.nombre)}, ${fmtDur(Math.round((m.fin-m.ini)/1000))}">${esc(corto(m.nombre))}</button>`).join("")}</div>`}).join("")}</div>`:""}
  <div class="reglas"><span>${L.inicio}</span><span>${L.fin}</span></div></div>
  <div class="pest" role="tablist">${tabs.map(([k,t])=>`<button role="tab" aria-selected="${s.tab===k}" data-a="d3tab" data-v="${k}">${t}</button>`).join("")}<span class="pest-der"><button class="det-b" data-a="detalles">Details</button><button class="arq" data-a="architect" ${f.instancia_id?`title="Abre el Replay de ${esc(f.nombre)} en Architect"`:`disabled title="Volvé a analizar la conversación para tener este botón"`}>Ir a Architect ↗</button></span></div><div class="panel">`;
  const item=p=>`<div class="it ${p.tipo==="tecla"?"k":""} ${p.problema?"no":""} ${s.sel===p.id?"sel":""}" data-k="p${p.id}" data-a="d3item" data-v="${p.id}" tabindex="0"><span class="h">${p.hora}${p.ruta?", "+hl(p.ruta.split(" / ").pop()):""}</span>${p.tipo==="tecla"?`<span class="val">${hl(p.valor)}</span> `:""}${p.tipo==="tecla"?frase(p).replace(/^Marcó <span class="tecla">[^<]*<\/span>( y )?/,""):frase(p)}${s.sel===p.id?detalle(p):""}</div>`;
  if(s.tab==="flujo"){
-  const ps=P.filter(p=>p.f===s.flujo&&!p.oculto&&ok(p));
+  const md=MODS.find(m=>m.id===s.mod&&m.f===s.flujo);
+  const ps=P.filter(p=>p.f===s.flujo&&!p.oculto&&ok(p)&&(!md||md.ids.has(p.id)));
+  if(md)h+=`<p class="mod-filtro">Mostrando solo lo que pasó dentro del módulo <b>${esc(md.nombre)}</b> <button data-a="d3mod" data-v="${md.id}">Ver todo el flujo</button></p>`;
   const col=(t,arr)=>`<div><h4>${t} (${arr.length})</h4>${arr.map(item).join("")||'<div class="nota">Nada en este flujo.</div>'}</div>`;
   h+=`<div class="cabflujo"><h3>${s.flujo+1}. ${esc(f.nombre)}</h3><span>${f.inicio} a ${f.fin}</span><span>Versión ${f.version}</span><span>Registro ${esc(f.nivel_log)}</span><span>${f.salida==="DISCONNECT"?"Acá se cortó la llamada":"Pasó a "+esc((F[s.flujo+1]||{}).nombre||"")}</span></div>`;
   h+=`<div class="cols">${col("Lo que escuchó",ps.filter(p=>p.tipo==="audio"))}${col("Lo que marcó",ps.filter(p=>p.tipo==="tecla"||p.tipo==="sinrespuesta"))}${col("Lo que hizo el sistema",ps.filter(p=>!["audio","tecla","sinrespuesta"].includes(p.tipo)))}</div>`;
@@ -370,11 +384,12 @@ function R3(){const s=S.d3,f=F[s.flujo];
 const raiz=document.getElementById("raiz");
 function render(){const m=raiz.querySelector(".v-marco"),sc=m?[m.scrollLeft,m.scrollTop]:null;raiz.className="d3";raiz.innerHTML=R3();acomodarPines();
  if(S.d3.tab==="visio"&&typeof aplicarZoom==="function"){aplicarZoom();const m2=raiz.querySelector(".v-marco");if(m2&&sc){m2.scrollLeft=sc[0];m2.scrollTop=sc[1]}}}
-function acomodarPines(){const caja=raiz.querySelector(".pines");if(!caja)return;const pins=[...caja.querySelectorAll(".pin")];
- pins.forEach(b=>b.style.bottom="0px");const filas=[];let max=0;
- pins.map(b=>[b,b.getBoundingClientRect()]).sort((x,y)=>x[1].left-y[1].left).forEach(([b,r])=>{
-  let n=0;while(filas[n]!==undefined&&filas[n]>r.left-3)n++;filas[n]=r.right;b.style.bottom=(n*26)+"px";max=Math.max(max,n)});
- caja.style.setProperty("--alto",(44+max*26)+"px")}
+function acomodarPines(){apilar(".pines",".pin","bottom",26,44);apilar(".mods",".mod","top",26,24)}
+function apilar(selCaja,selItem,lado,paso,base){const caja=raiz.querySelector(selCaja);if(!caja)return;const its=[...caja.querySelectorAll(selItem)];
+ its.forEach(b=>b.style[lado]="0px");const filas=[];let max=0;
+ its.map(b=>[b,b.getBoundingClientRect()]).sort((x,y)=>x[1].left-y[1].left).forEach(([b,r])=>{
+  let n=0;while(filas[n]!==undefined&&filas[n]>r.left-3)n++;filas[n]=r.right;b.style[lado]=(n*paso)+"px";max=Math.max(max,n)});
+ caja.style.setProperty("--alto",(base+max*paso)+"px")}
 window.addEventListener("resize",acomodarPines);
 function ir(k){
  const tipo=k[0],id=k.slice(1);
@@ -398,7 +413,8 @@ function abrirArchitect(f){
 document.addEventListener("click",e=>{
  const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,v=b.dataset.v;
  if(a==="res"){cerrarRes();ir(v);return}
- if(a==="d3flujo"){S.d3.flujo=+v;S.d3.sel=null;if(["variables","marcas","participante"].includes(S.d3.tab))S.d3.filtro=+v;else if(S.d3.tab!=="tecnico"&&S.d3.tab!=="visio")S.d3.tab="flujo"}
+ if(a==="d3mod"){const m=MODS.find(x=>x.id===+v);S.d3.mod=S.d3.mod===m.id?null:m.id;S.d3.flujo=m.f;S.d3.sel=null;S.d3.tab="flujo";}
+ if(a==="d3flujo"){S.d3.flujo=+v;S.d3.sel=null;S.d3.mod=null;if(["variables","marcas","participante"].includes(S.d3.tab))S.d3.filtro=+v;else if(S.d3.tab!=="tecnico"&&S.d3.tab!=="visio")S.d3.tab="flujo"}
  if(a==="d3pin"){const p=byId[+v];S.d3.flujo=p.f;S.d3.tab="flujo";S.d3.sel=p.id;render();ir("p"+v);return}
  if(a==="architect"){abrirArchitect(F[S.d3.flujo]);return}
  if(a==="detalles"){abrirDetalles();return}
