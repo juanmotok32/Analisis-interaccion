@@ -57,6 +57,23 @@ def extraer_conversation_ids(texto):
     return out
 
 
+TIPOS_MEDIA = {"voice": "Llamada", "callback": "Callback", "chat": "Chat", "email": "Email", "message": "Mensaje"}
+TIPOS_MENSAJE = {"whatsapp": "WhatsApp", "sms": "SMS", "facebook": "Facebook", "instagram": "Instagram",
+                 "webmessaging": "Web messaging", "open": "Open messaging", "twitter": "X / Twitter", "line": "LINE"}
+
+
+def tipo_conversacion(detalle):
+    """Llamada, WhatsApp, SMS, Chat… según las sesiones del detalle de Analytics. '' si no se sabe."""
+    for pp in (detalle or {}).get("participants") or []:
+        for s in pp.get("sessions") or []:
+            media = (s.get("mediaType") or "").lower()
+            if media == "message":
+                return TIPOS_MENSAJE.get((s.get("messageType") or "").lower(), "Mensaje")
+            if media:
+                return TIPOS_MEDIA.get(media, media.capitalize())
+    return ""
+
+
 class Genesys:
     def __init__(self, client_id, client_secret, region="sae1.pure.cloud", log=None):
         self.log = log or (lambda texto, tipo="": None)

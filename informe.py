@@ -122,6 +122,8 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .mod-filtro .mod-arq{margin-left:auto;background:#3b2470;color:#fff}
 .mod-filtro .mod-arq:disabled{opacity:.45;cursor:not-allowed}
 .mod-filtro button{border:1px solid #3b2470;background:#fff;color:#3b2470;border-radius:6px;padding:3px 10px;font-size:13px;cursor:pointer}
+.tipo-conv{display:inline-block;vertical-align:middle;margin-right:6px;padding:3px 10px;border-radius:999px;background:#e7e1f5;color:#3b2470;font-size:14px;font-weight:700}
+.tipo-conv.msj{background:#dcf5e4;color:#14532d}
 .d3 .reglas{display:flex;justify-content:space-between;font-size:12px;color:#7b8496;margin-top:6px}
 .d3 .pest{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}
 .d3 .pest button{border:0;background:#dde2ec;color:#3a4357;padding:8px 16px;border-radius:99px;font-size:15px}
@@ -358,7 +360,7 @@ const MODS=(()=>{const out=[];P.filter(p=>p.tipo==="modulo").forEach(m=>{
 const corto=n=>n.replace(/^(UCM|UFC)_(AR_)?(INB_)?/,"");
 function R3(){const s=S.d3,f=F[s.flujo];
  const tabs=[["flujo","Este flujo"],["visio",VIS[f.nombre]?"Visio (cargado)":"Visio"],["variables",`Variables (${VARS.length})`],["marcas",`Marcas (${MAR.length})`],["participante",`Datos del participante (${PART.length})`],["tecnico","Pasos técnicos"],["notas","Sobre estos datos"]];
- let h=`<div class="zona"><div class="titulo"><h2>${esc(L.final)}</h2><span>${L.fecha}, ${L.inicio} a ${L.fin} (${fmtDur(L.duracion_s)})</span><span>ANI ${esc(L.ani)}</span><span>External Tag ${esc(L.external_tag||"")}</span><span>${L.n_teclas} teclas, ${PROB.length} problemas</span></div>
+ let h=`<div class="zona"><div class="titulo"><h2>${EX.tipo?`<span class="tipo-conv ${EX.tipo==="Llamada"?"":"msj"}">${esc(EX.tipo)}</span> `:""}${esc(L.final)}</h2><span>${L.fecha}, ${L.inicio} a ${L.fin} (${fmtDur(L.duracion_s)})</span><span>ANI ${esc(L.ani)}</span><span>External Tag ${esc(L.external_tag||"")}</span><span>${L.n_teclas} teclas, ${PROB.length} problemas</span></div>
  <div class="tira"><div class="pines">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${P.filter(p=>p.f===i&&(p.tipo==="tecla"||p.tipo==="sinrespuesta")).map(p=>`<button class="pin ${p.tipo==="sinrespuesta"?"no":""}" style="left:${Math.min(96,Math.max(4,(p.ms-g.ini_ms)/d*100))}%" data-a="d3pin" data-v="${p.id}" title="${p.hora}">${p.tipo==="tecla"?esc(p.valor):"sin resp."}</button>`).join("")}</div>`}).join("")}</div>
  <div class="seg">${F.map((g,i)=>`<button style="--g:${Math.max(1,g.fin_ms-g.ini_ms)};--c:${g.c}" aria-pressed="${i===s.flujo}" data-a="d3flujo" data-v="${i}"><b>${i+1}. ${esc(g.corto)}</b><small>${fmtDur(Math.round((g.fin_ms-g.ini_ms)/1000))}</small></button>`).join("")}</div>
  ${MODS.length?`<div class="mods">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${MODS.filter(m=>m.f===i).map(m=>`<button class="mod ${s.mod===m.id?"on":""}" style="left:${Math.max(0,(m.ini-g.ini_ms)/d*100)}%;width:${Math.max(0,(m.fin-m.ini)/d*100)}%;max-width:max(150px,${Math.max(0,(m.fin-m.ini)/d*100)}%);--c:${g.c}" data-a="d3mod" data-v="${m.id}" title="${esc(m.nombre)}, ${fmtDur(Math.round((m.fin-m.ini)/1000))}">${esc(corto(m.nombre))}</button>`).join("")}</div>`}).join("")}</div>`:""}
@@ -786,6 +788,7 @@ const fechaLarga = iso => iso ? new Date(iso).toLocaleString("es-AR", {weekday: 
 (function reproductor() {
   const caja = document.getElementById("audio"), G = EX.grabacion, b64 = document.getElementById("audio64").textContent.trim();
   if (!G || !b64) {
+    if (EX.tipo && EX.tipo !== "Llamada") { caja.innerHTML = `<div class="aud-in"><div class="aud-vacio">Conversación de ${esc(EX.tipo)}: no tiene grabación de audio.</div></div>`; return; }
     const motivo = EX.grabacion_error || "este informe se generó con una versión anterior del analizador";
     caja.innerHTML = `<div class="aud-in"><div class="aud-vacio">Sin grabación: ${esc(motivo)}.</div></div>`;
     return;

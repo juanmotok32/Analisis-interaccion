@@ -160,6 +160,9 @@ def analizar(link, cfg, avisar, log):
     if not (fut_det.done() and fut_rec.done()):
         avisar("Esperando la grabación…")
     extras = {**fut_det.result(), **fut_rec.result()}
+    extras["tipo"] = genesys.tipo_conversacion(extras.get("detalle"))
+    if extras["tipo"]:
+        log(f"   Tipo de conversación: {extras['tipo']}", "ok")
     T["grabacion"] = time.time()
     pool.shutdown(wait=False)
 
@@ -185,6 +188,7 @@ def analizar(link, cfg, avisar, log):
         "informe": str(archivo),
         "cliente": cfg.get("id"),
         "cliente_nombre": cfg.get("nombre", ""),
+        "tipo": extras.get("tipo", ""),
     })
     return archivo
 
@@ -362,9 +366,9 @@ class App:
             ttk.Button(cab_h, text=texto, command=cmd).pack(side="right", padx=(6, 0))
         caja_h = tk.Frame(marco, bg="#f4f5f9")
         caja_h.pack(fill="both", expand=True)
-        cols = ("fecha", "cliente", "conv", "recorrido", "teclas", "err")
+        cols = ("fecha", "cliente", "tipo", "conv", "recorrido", "teclas", "err")
         self.hist = ttk.Treeview(caja_h, columns=cols, show="headings", height=7, selectmode="browse")
-        for col, titulo, ancho, estira in (("fecha", "Fecha", 105, False), ("cliente", "Cliente", 90, False),
+        for col, titulo, ancho, estira in (("fecha", "Fecha", 105, False), ("cliente", "Cliente", 90, False), ("tipo", "Tipo", 80, False),
                                            ("conv", "ConversationId", 245, False),
                                            ("recorrido", "Recorrido", 220, True), ("teclas", "Teclas", 110, True),
                                            ("err", "Err.", 36, False)):
@@ -425,7 +429,7 @@ class App:
         self.hist.delete(*self.hist.get_children())
         for h in leer_historial():
             self.hist.insert("", "end", iid=h["conv"], tags=("con_error",) if h.get("errores") else (),
-                             values=(h.get("fecha", ""), self._nombre_cliente(h), h["conv"], h.get("recorrido", ""),
+                             values=(h.get("fecha", ""), self._nombre_cliente(h), h.get("tipo") or "—", h["conv"], h.get("recorrido", ""),
                                      h.get("teclas", "") or "—", h.get("errores", 0) or ""))
 
     def _seleccionado(self):
