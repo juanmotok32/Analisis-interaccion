@@ -119,6 +119,8 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .d3 .mod{position:absolute;height:22px;min-width:max-content;padding:0 8px;border:1px solid var(--c);border-radius:6px;background:#fff;color:#232a36;font-size:11.5px;font-weight:600;line-height:20px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .d3 .mod:hover,.d3 .mod.on{background:var(--c);color:#fff}
 .mod-filtro{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;padding:8px 12px;border-radius:8px;background:#f1ecfa;font-size:14px}
+.mod-filtro .mod-arq{margin-left:auto;background:#3b2470;color:#fff}
+.mod-filtro .mod-arq:disabled{opacity:.45;cursor:not-allowed}
 .mod-filtro button{border:1px solid #3b2470;background:#fff;color:#3b2470;border-radius:6px;padding:3px 10px;font-size:13px;cursor:pointer}
 .d3 .reglas{display:flex;justify-content:space-between;font-size:12px;color:#7b8496;margin-top:6px}
 .d3 .pest{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 12px}
@@ -366,7 +368,7 @@ function R3(){const s=S.d3,f=F[s.flujo];
  if(s.tab==="flujo"){
   const md=MODS.find(m=>m.id===s.mod&&m.f===s.flujo);
   const ps=P.filter(p=>p.f===s.flujo&&!p.oculto&&ok(p)&&(!md||md.ids.has(p.id)));
-  if(md)h+=`<p class="mod-filtro">Mostrando solo lo que pasó dentro del módulo <b>${esc(md.nombre)}</b> <button data-a="d3mod" data-v="${md.id}">Ver todo el flujo</button></p>`;
+  if(md)h+=`<p class="mod-filtro">Mostrando solo lo que pasó dentro del módulo <b>${esc(md.nombre)}</b> <button data-a="d3mod" data-v="${md.id}">Ver todo el flujo</button><button class="mod-arq" data-a="architect" ${F[md.f].instancia_id?`title="Abre el Replay de ${esc(F[md.f].nombre)}, donde está la ejecución de ${esc(md.nombre)}"`:"disabled"}>Ver ejecución en Architect ↗</button></p>`;
   const col=(t,arr)=>`<div><h4>${t} (${arr.length})</h4>${arr.map(item).join("")||'<div class="nota">Nada en este flujo.</div>'}</div>`;
   h+=`<div class="cabflujo"><h3>${s.flujo+1}. ${esc(f.nombre)}</h3><span>${f.inicio} a ${f.fin}</span><span>Versión ${f.version}</span><span>Registro ${esc(f.nivel_log)}</span><span>${f.salida==="DISCONNECT"?"Acá se cortó la llamada":"Pasó a "+esc((F[s.flujo+1]||{}).nombre||"")}</span></div>`;
   h+=`<div class="cols">${col("Lo que escuchó",ps.filter(p=>p.tipo==="audio"))}${col("Lo que marcó",ps.filter(p=>p.tipo==="tecla"||p.tipo==="sinrespuesta"))}${col("Lo que hizo el sistema",ps.filter(p=>!["audio","tecla","sinrespuesta"].includes(p.tipo)))}</div>`;
