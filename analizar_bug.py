@@ -117,9 +117,15 @@ def analizar(link, cfg, avisar, log):
     def leer(n_inst):
         n, inst = n_inst
         nombre = inst.get("flowName") or inst.get("id")
-        datos = g.datos_ejecucion(inst["id"])
+        try:
+            datos = g.datos_ejecucion(inst["id"])
+            registro = {"instancia": inst, "datos": datos}
+        except genesys.ErrorGenesys as e:
+            log(f"   ⚠ {nombre}: {e}", "err")
+            datos = {"flow": {"flowName": nombre, "flowVersion": inst.get("flowVersion"), "execution": [],
+                              "startDateTime": inst.get("startDateTime"), "endDateTime": inst.get("endDateTime")}}
+            registro = {"instancia": inst, "datos": datos, "sin_datos": str(e).splitlines()[0]}
         pedir_textos(re.findall(r'"promptName"\s*:\s*"Prompt\.([^"]+)"', json.dumps(datos)))
-        registro = {"instancia": inst, "datos": datos}
         (crudos / f"{n:02d}_{_seguro(nombre)}.json").write_text(
             json.dumps(registro, indent=2, ensure_ascii=False), encoding="utf-8")
         listos[0] += 1

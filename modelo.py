@@ -70,6 +70,8 @@ def construir(registros, conversation_id):
     for fi, j in enumerate(registros):
         inst, fl = j["instancia"], j["datos"]["flow"]
         nombre = fl.get("flowName") or inst.get("flowName")
+        if j.get("sin_datos"):
+            lectura.append(f"{nombre}: sin datos de ejecución ({j['sin_datos']})")
         flujo = {
             "i": fi, "nombre": nombre, "corto": re.sub(r"^UFC_AR_(INB_)?(MSV_)?", "", nombre),
             "version": fl.get("flowVersion"), "inicio": hora(fl.get("startDateTime")), "fin": hora(fl.get("endDateTime")),

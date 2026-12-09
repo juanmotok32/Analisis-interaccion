@@ -195,7 +195,8 @@ class Genesys:
             if con_uri:
                 break
             if estado == "failed" or any(e.get("failed") for e in entidades):
-                raise ErrorGenesys(f"Genesys no pudo preparar los datos del flujo {instance_id}.")
+                motivo = json.dumps([e for e in entidades if e.get("failed")] or job, ensure_ascii=False)[:400]
+                raise ErrorGenesys(f"Genesys no pudo preparar los datos del flujo {instance_id}. Respuesta: {motivo}")
             if time.time() - inicio > espera_max:
                 raise ErrorGenesys("Genesys tardó demasiado en preparar los datos. Probá de nuevo.")
             time.sleep(0.3)
