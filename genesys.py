@@ -235,9 +235,13 @@ class Genesys:
                 raise ErrorGenesys("Genesys tardó demasiado en preparar la grabación.")
             self.log("   Genesys está preparando el audio…")
             time.sleep(1.5)
+        self.crudo_grabaciones = lista
         audios = [r for r in lista if (r.get("media") or "audio") == "audio"]
         if not audios:
-            raise ErrorGenesys("La llamada no tiene grabación de audio.")
+            trans = [m for r in lista for m in (r.get("messagingTranscript") or []) if isinstance(m, dict)]
+            if trans:
+                return {"transcripcion": sorted(trans, key=lambda m: m.get("timestamp") or ""), "cantidad": len(lista)}, None
+            raise ErrorGenesys("La conversación no tiene grabación de audio ni transcripción.")
         rec = sorted(audios, key=lambda r: r.get("startTime") or "")[0]
         uris = rec.get("mediaUris") or {}
         media = next((m for m in uris.values() if isinstance(m, dict) and m.get("mediaUri")), None)

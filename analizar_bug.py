@@ -253,7 +253,17 @@ def buscar_detalle(g, conv, log):
     except genesys.ErrorGenesys as e:
         extras["detalle_error"] = str(e).splitlines()[0]
         log(f"   Sin datos de la interacción: {extras['detalle_error']}", "err")
+    _guardar_crudo(conv, "detalle.json", extras.get("detalle"))
     return extras
+
+
+def _guardar_crudo(conv, nombre, datos):
+    if datos is None:
+        return
+    try:
+        (CARPETA_CRUDOS / conv / nombre).write_text(json.dumps(datos, indent=2, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def buscar_grabacion(g, conv, log):
@@ -261,12 +271,17 @@ def buscar_grabacion(g, conv, log):
     extras = {}
     try:
         meta, audio = g.grabacion(conv)
-        meta["b64"] = base64.b64encode(audio).decode("ascii")
-        extras["grabacion"] = meta
-        log(f"   Grabación ✓  {len(audio) / 1024 / 1024:.1f} MB", "ok")
+        if audio is None:
+            extras["transcripcion"] = meta["transcripcion"]
+            log(f"   Transcripción ✓  {len(meta['transcripcion'])} mensajes", "ok")
+        else:
+            meta["b64"] = base64.b64encode(audio).decode("ascii")
+            extras["grabacion"] = meta
+            log(f"   Grabación ✓  {len(audio) / 1024 / 1024:.1f} MB", "ok")
     except genesys.ErrorGenesys as e:
         extras["grabacion_error"] = str(e).splitlines()[0]
         log(f"   Sin grabación: {extras['grabacion_error']}", "err")
+    _guardar_crudo(conv, "grabaciones.json", getattr(g, "crudo_grabaciones", None))
     return extras
 
 

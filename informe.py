@@ -225,6 +225,16 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .aud-lado{flex:none;display:flex;flex-direction:column;gap:6px}
 .aud-lado button,.aud-lado a{border:1px solid #d5dae3;background:#fff;border-radius:8px;padding:4px 10px;font-size:13px;text-align:center;color:#232a36;text-decoration:none}
 .aud-lado button:hover,.aud-lado a:hover{background:#f3f4f8}
+.msj-caja{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;background:#fff;border-radius:18px;padding:16px 20px}
+.msj-caja h3{margin:0 0 10px;font-size:15px}
+.chat{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding-right:6px}
+.msj{max-width:78%;padding:8px 12px;border-radius:12px;background:#f1f2f6;font-size:14px}
+.msj span{display:block;font-size:11.5px;color:#6a7178;margin-bottom:2px}.msj p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.msj.cl{align-self:flex-start;background:#dcf5e4}.msj.bot{align-self:flex-end;background:#ece6fa}.msj.ag{align-self:flex-end;background:#e6eefc}
+.traza{list-style:none;margin:0;padding:0;max-height:420px;overflow:auto;display:grid;gap:4px}
+.traza li{display:grid;grid-template-columns:70px 70px 1fr;gap:8px;align-items:baseline;padding:5px 8px;border-radius:6px;background:#f7f7fa;font-size:13.5px;font-variant-numeric:tabular-nums}
+.traza b{color:#3b2470}.traza small{color:#6a7178}
+@media (max-width:760px){.msj-caja{grid-template-columns:1fr}}
 .aud-vacio{background:#fff;border-radius:18px;padding:14px 20px;font-size:14px;color:#5e666e}
 
 /* ---------- botones Details / Architect ---------- */
@@ -784,10 +794,34 @@ const EX = __EXTRAS__ || {};
 const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const fechaLarga = iso => iso ? new Date(iso).toLocaleString("es-AR", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "None";
 
+/* ---------------- conversación de mensajes (WhatsApp, chat) ---------------- */
+// Traza que dejan los bots en el Participant Data: «IVR-REPORT|<flujo>|<n>|<fecha>» = código del paso
+function trazaBot() {
+  const out = [];
+  for (const pp of (EX.detalle && EX.detalle.participants) || [])
+    for (const [k, v] of Object.entries(pp.attributes || {})) {
+      const m = /^IVR-REPORT\|([^|]+)\|(\d+)\|(\d{4}-.+)$/.exec(k);
+      if (m) out.push({flujo: m[1], n: +m[2], ts: m[3], cod: String(v)});
+    }
+  return out.sort((a, b) => a.ts.localeCompare(b.ts) || a.n - b.n);
+}
+function panelMensaje() {
+  const hhmm = t => { const d = new Date(t); return isNaN(d) ? esc(t || "") : d.toLocaleTimeString("es-AR", {hour12: false}); };
+  const quien = m => m.fromUser ? ["ag", m.fromUser.name || "Agente"] : (m.fromExternalContact || /customer|external/i.test(m.purpose || "")) ? ["cl", "Cliente"] : ["bot", m.purpose && !/bot|ivr|workflow/i.test(m.purpose) ? m.purpose : "Bot"];
+  const texto = m => m.messageText || m.text || m.body || ((m.messageMediaAttachments || m.messageStickerAttachments || []).length ? "(adjunto)" : "");
+  const T = EX.transcripcion || [], B = trazaBot();
+  const chat = T.length ? T.map(m => { const [c, n] = quien(m); return `<div class="msj ${c}"><span>${esc(n)} · ${hhmm(m.timestamp)}</span><p>${esc(texto(m))}</p></div>`; }).join("")
+    : `<p class="nota">Sin transcripción${EX.grabacion_error ? ": " + esc(EX.grabacion_error) : ""}.</p>`;
+  const bot = B.length ? `<ol class="traza">${B.map(p => `<li><span>${hhmm(p.ts)}</span><b>${esc(p.cod)}</b><small>${esc(p.flujo)} · paso ${p.n}</small></li>`).join("")}</ol>`
+    : `<p class="nota">Sin traza del bot${EX.detalle_error ? ": " + esc(EX.detalle_error) : " en el Participant Data"}.</p>`;
+  return `<div class="msj-caja"><section><h3>Conversación${T.length ? ` (${T.length})` : ""}</h3><div class="chat">${chat}</div></section><section><h3>Recorrido del bot${B.length ? ` (${B.length} pasos)` : ""}</h3>${bot}</section></div>`;
+}
+
 /* ---------------- reproductor ---------------- */
 (function reproductor() {
   const caja = document.getElementById("audio"), G = EX.grabacion, b64 = document.getElementById("audio64").textContent.trim();
   if (!G || !b64) {
+    if (EX.transcripcion || trazaBot().length) { caja.innerHTML = `<div class="aud-in">${panelMensaje()}</div>`; return; }
     if (EX.tipo && EX.tipo !== "Llamada") { caja.innerHTML = `<div class="aud-in"><div class="aud-vacio">Conversación de ${esc(EX.tipo)}: no tiene grabación de audio.</div></div>`; return; }
     const motivo = EX.grabacion_error || "este informe se generó con una versión anterior del analizador";
     caja.innerHTML = `<div class="aud-in"><div class="aud-vacio">Sin grabación: ${esc(motivo)}.</div></div>`;
