@@ -100,7 +100,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 /* =========== 3. LÍNEA DE VIDA =========== */
 .d3{background:#eceff5;color:#232a36;font-family:"Nunito Sans",system-ui,sans-serif;min-height:100vh}
 .d3 .zona{max-width:none;margin:0;padding:26px clamp(16px,2.2vw,40px) 70px}
-.d3 .titulo{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px;margin-bottom:18px}
+.d3 .titulo{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 22px;margin-bottom:12px}
 .d3 .titulo h2{margin:0;font-size:26px;font-weight:700}
 .d3 .titulo span{color:#5c6577;font-size:15px}
 .d3 .tira{background:#fff;border-radius:16px;padding:18px 18px 14px}
@@ -114,7 +114,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .d3 .seg button[aria-pressed=true]{opacity:1;box-shadow:0 0 0 3px #fff,0 0 0 5px var(--c)}
 .d3 .seg b{display:block;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .d3 .seg small{font-size:12px;opacity:.9}
-.d3 .ruta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 14px}.d3 .ruta i{color:#9aa1ad;font-style:normal}.d3 .ruta button{display:flex;align-items:center;gap:6px;border:1px solid #d9dde4;border-left:4px solid var(--c);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:14px;cursor:pointer;color:#1f2633}.d3 .ruta button[aria-pressed=true]{background:#1f2633;color:#fff;border-color:#1f2633;border-left-color:var(--c)}.d3 .ruta small{font-weight:700;opacity:.6}.d3 .ruta em{font-style:normal;font-size:12px;opacity:.6}
+.d3 .ruta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px}.d3 .ruta i{color:#9aa1ad;font-style:normal}.d3 .ruta button{display:flex;align-items:center;gap:6px;border:1px solid #d9dde4;border-left:4px solid var(--c);background:#fff;border-radius:8px;padding:5px 10px;font:inherit;font-size:14px;cursor:pointer;color:#1f2633}.d3 .ruta button[aria-pressed=true]{background:#1f2633;color:#fff;border-color:#1f2633;border-left-color:var(--c)}.d3 .ruta small{font-weight:700;opacity:.6}.d3 .ruta em{font-style:normal;font-size:12px;opacity:.6}
 .d3 .mods{position:relative;height:var(--alto,24px);display:flex;gap:4px;margin-top:6px}
 .d3 .mods>div{position:relative;flex:var(--g) 1 0;min-width:64px}
 .d3 .mod{position:absolute;height:22px;min-width:max-content;padding:0 8px;border:1px solid var(--c);border-radius:6px;background:#fff;color:#232a36;font-size:11.5px;font-weight:600;line-height:20px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
@@ -375,7 +375,7 @@ function R3(){const s=S.d3,f=F[s.flujo];
  <nav class="ruta" aria-label="Flujos por los que pasó">${F.map((g,i)=>`${i?"<i>→</i>":""}<button style="--c:${g.c}" aria-pressed="${i===s.flujo}" data-a="d3flujo" data-v="${i}" title="${esc(g.nombre)}"><small>${i+1}</small>${esc(g.nombre)}<em>${fmtDur(Math.round((g.fin_ms-g.ini_ms)/1000))}</em></button>`).join("")}</nav>
  ${P.some(p=>p.tipo==="tecla"||p.tipo==="sinrespuesta")||MODS.length?`<div class="tira"><div class="pines">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${P.filter(p=>p.f===i&&(p.tipo==="tecla"||p.tipo==="sinrespuesta")).map(p=>`<button class="pin ${p.tipo==="sinrespuesta"?"no":""}" style="left:${Math.min(96,Math.max(4,(p.ms-g.ini_ms)/d*100))}%" data-a="d3pin" data-v="${p.id}" title="${p.hora}">${p.tipo==="tecla"?esc(p.valor):"sin resp."}</button>`).join("")}</div>`}).join("")}</div>
  ${MODS.length?`<div class="mods">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${MODS.filter(m=>m.f===i).map(m=>`<button class="mod ${s.mod===m.id?"on":""}" style="left:${Math.max(0,(m.ini-g.ini_ms)/d*100)}%;width:${Math.max(0,(m.fin-m.ini)/d*100)}%;max-width:max(150px,${Math.max(0,(m.fin-m.ini)/d*100)}%);--c:${g.c}" data-a="d3mod" data-v="${m.id}" title="${esc(m.nombre)}, ${fmtDur(Math.round((m.fin-m.ini)/1000))}">${esc(corto(m.nombre))}</button>`).join("")}</div>`}).join("")}</div>`:""}
- <div class="reglas"><span>${L.inicio}</span><span>${L.fin}</span></div>`:""}</div>
+ <div class="reglas"><span>${L.inicio}</span><span>${L.fin}</span></div></div>`:""}
  <div class="pest" role="tablist">${tabs.map(([k,t])=>`<button role="tab" aria-selected="${s.tab===k}" data-a="d3tab" data-v="${k}">${t}</button>`).join("")}<span class="pest-der"><button class="det-b" data-a="detalles">Details</button><button class="arq" data-a="architect" ${f.instancia_id?`title="Abre el Replay de ${esc(f.nombre)} en Architect"`:`disabled title="Volvé a analizar la conversación para tener este botón"`}>Ir a Architect ↗</button></span></div><div class="panel">`;
  const item=p=>`<div class="it ${p.tipo==="tecla"?"k":""} ${p.problema?"no":""} ${s.sel===p.id?"sel":""}" data-k="p${p.id}" data-a="d3item" data-v="${p.id}" tabindex="0"><span class="h">${p.hora}${p.ruta?", "+hl(p.ruta.split(" / ").pop()):""}</span>${p.tipo==="tecla"?`<span class="val">${hl(p.valor)}</span> `:""}${p.tipo==="tecla"?frase(p).replace(/^Marcó <span class="tecla">[^<]*<\/span>( y )?/,""):frase(p)}${s.sel===p.id?detalle(p):""}</div>`;
  if(s.tab==="flujo"){
