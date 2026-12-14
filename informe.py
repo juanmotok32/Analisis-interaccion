@@ -203,6 +203,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .acciones{margin-left:auto;display:flex;gap:8px}
 .acciones button,.acciones a{border:1px solid #cfd4da;background:#fff;color:#1d2125;padding:8px 14px;border-radius:9px;font-size:14px;text-decoration:none}
 .acciones button:hover,.acciones a:hover{background:#f3f6fb}
+.acciones .rep{background:#b5e61d;border-color:#3aa63a;color:#14210a;font-weight:700}.acciones .rep:hover{background:#a3d417}
 .pr+.tts{margin-left:2px}
 
 /* ---------- reproductor de la grabación ---------- */
@@ -282,7 +283,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
     <input id="q" type="search" placeholder="Buscar en toda la llamada (Ctrl+F): tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
     <div class="resultados" id="res"></div>
   </div>
-  <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
+  <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><button id="tel" title="Abre Genesys para usar el teléfono">📞 Teléfono</button><button id="repetir" class="rep" hidden>↻ Repetir llamada</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
 </div>
 <section class="aud" id="audio"></section>
 <div id="raiz"></div>
@@ -792,6 +793,24 @@ document.addEventListener("click", e => {
 })();
 
 const EX = __EXTRAS__ || {};
+// Teléfono: Genesys no tiene un link para marcar directo, así que se abre en un popup (como Architect) y el número queda copiado.
+const NUM_LLAMADO = (() => { if (L.numero_llamado) return String(L.numero_llamado).replace(/^tel:/, "");
+  for (const pp of (EX.detalle && EX.detalle.participants) || []) for (const se of pp.sessions || []) if (se.mediaType === "voice" && se.dnis) return String(se.dnis).replace(/^tel:/, "").split(";")[0];
+  return ""; })();
+function abrirTelefono(numero) {
+  const url = `https://apps.${REGION}/directory/#/`, w = 430, h = Math.round(screen.availHeight * .85);
+  const win = window.open(url, "genesys_telefono", `popup=yes,width=${w},height=${h},left=${screen.availWidth - w - 20 + (screen.availLeft || 0)},top=${Math.round((screen.availHeight - h) / 2 + (screen.availTop || 0))}`);
+  const a = document.getElementById("aviso");
+  a.innerHTML = !win ? `El navegador bloqueó la ventana. <a href="${url}" target="_blank" rel="noopener">Abrir Genesys</a>`
+    : numero ? `Copié <b>${esc(numero)}</b>: en el teléfono de Genesys pegalo (Ctrl+V) en «Enter a number» y llamá.` : "Abrí el teléfono desde el ícono 📞 de la barra de Genesys.";
+  a.classList.add("ver"); setTimeout(() => a.classList.remove("ver"), 8000);
+  if (win) win.focus();
+}
+function copiarTexto(t) { const viejo = () => { const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); };
+  try { navigator.clipboard.writeText(t).catch(viejo); } catch (e) { viejo(); } }
+document.getElementById("tel").addEventListener("click", () => abrirTelefono(""));
+if (EX.tipo !== "WhatsApp" && NUM_LLAMADO) { const r = document.getElementById("repetir"); r.hidden = false; r.title = `Vuelve a llamar a ${NUM_LLAMADO}, el número al que entró esta llamada`;
+  r.addEventListener("click", () => { copiarTexto(NUM_LLAMADO); abrirTelefono(NUM_LLAMADO); }); }
 const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const fechaLarga = iso => iso ? new Date(iso).toLocaleString("es-AR", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "None";
 
@@ -872,8 +891,9 @@ function panelMensaje() {
       const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 8000, 8000);
       const buf = await ctx.decodeAudioData(bytes.buffer.slice(0));
       dur = buf.duration || dur;
-      const datos = buf.getChannelData(0), N = 1200, paso = Math.floor(datos.length / N) || 1, out = new Float32Array(N);
-      for (let i = 0; i < N; i++) { let m = 0; for (let j = i * paso, k = Math.min(datos.length, j + paso); j < k; j += 4) { const a = Math.abs(datos[j]); if (a > m) m = a; } out[i] = m; }
+      const canales = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i)), largo = buf.length, N = 1200, paso = Math.floor(largo / N) || 1, out = new Float32Array(N);
+      // cliente e IVR/agente vienen en canales distintos: se toma el pico de todos
+      for (let i = 0; i < N; i++) { let m = 0; for (const datos of canales) for (let j = i * paso, k = Math.min(largo, j + paso); j < k; j += 4) { const a = Math.abs(datos[j]); if (a > m) m = a; } out[i] = m; }
       const mx = Math.max(...out) || 1; picos = Array.from(out, v => Math.pow(v / mx, .8));
     } catch (e) {
       if (G.onda && G.onda.length) { const mx = Math.max(...G.onda.map(Math.abs)) || 1; picos = G.onda.map(v => Math.abs(v) / mx); }
