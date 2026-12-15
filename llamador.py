@@ -130,6 +130,11 @@ class Llamador:
             self._poner(auto=bool(pedido.get("auto")))
             self._ordenes.put(("replanificar", None))
             return True, ""
+        if ruta == "/atendieron":
+            if fase != "llamando":
+                return False, "La llamada no está esperando que atiendan."
+            self._ordenes.put(("atendieron", None))
+            return True, ""
         if ruta in ("/siguiente", "/tecla", "/cortar"):
             if fase not in ("llamando", "en_curso") or (ruta != "/cortar" and fase != "en_curso"):
                 return False, "No hay una llamada atendida."
@@ -222,7 +227,7 @@ class Llamador:
             conv = g._http("POST", f"{g.api}/api/v2/conversations/calls", {"phoneNumber": numero})["id"]
             self._poner(fase="llamando", conv=conv, msg="Llamando…")
             self.log(f"Llamando… conversación {conv}")
-            limite, consulta, t_ref, cortar = time.time() + 90, 0, 0, False
+            limite, consulta, t_ref, cortar, ultimo = time.time() + 90, 0, 0, False, ""
             while True:
                 try:
                     orden, dato = self._ordenes.get(timeout=0.2)
@@ -234,20 +239,28 @@ class Llamador:
                     g._http("PATCH", f"{g.api}/api/v2/conversations/calls/{conv}/participants/{mio}", {"state": "disconnected"})
                     self.log("Cortaste la llamada.")
                     break
-                if time.time() >= consulta:             # estado real de la llamada cada 1.5 s
+                if time.time() >= consulta or orden == "atendieron":   # estado real de la llamada cada 1.5 s
                     consulta = time.time() + 1.5
                     parts = g._http("GET", f"{g.api}/api/v2/conversations/calls/{conv}").get("participants") or []
-                    mio = next((p["id"] for p in parts if (p.get("user") or {}).get("id") == yo), mio)
+                    mio = next((p["id"] for p in parts if yo in ((p.get("user") or {}).get("id"), p.get("userId"))), mio) or \
+                        next((p["id"] for p in parts if p.get("purpose") in ("user", "agent")), None)
+                    resumen = ", ".join(f"{p.get('purpose') or '?'}{'(yo)' if p['id'] == mio else ''}={p.get('state') or '?'}" for p in parts)
+                    if resumen != ultimo:      # para ver en la consola qué devuelve Genesys
+                        self.log("   Participantes: " + resumen)
+                        ultimo = resumen
                     if mio and any(p["id"] == mio and p.get("state") in ("disconnected", "terminated") for p in parts):
                         self.log("La llamada terminó.")
                         break
                     if fase == "llamando":
-                        if mio and any(p["id"] != mio and p.get("state") == "connected" for p in parts):
+                        if orden == "atendieron" or (mio and any(p["id"] != mio and (p.get("state") == "connected" or p.get("connectedTime"))
+                                                                  and p.get("state") not in ("disconnected", "terminated") for p in parts)):
                             self._poner(fase="en_curso", t0=time.time(), msg="En curso")
                             self.log("Atendieron.")
                             self._planificar(time.time(), 0)
                         elif time.time() > limite:
-                            raise genesys.ErrorGenesys("No atendieron en 90 s. ¿Tenés Genesys abierto en otra pestaña con el teléfono WebRTC?")
+                            limite = float("inf")
+                            self._poner(msg="Genesys todavía no avisa que atendieron. Si ya escuchás el IVR, tocá «Ya atendieron». "
+                                            "Si no suena nada, fijate que Genesys esté abierto en otra pestaña.")
                         continue
                 if fase != "en_curso":
                     continue

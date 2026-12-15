@@ -877,6 +877,7 @@ function pintarTel() {
       else if (t === "siguiente") telOrden("/siguiente");
       else if (t === "tecla") telOrden("/tecla", { d: b.dataset.v });
       else if (t === "analizar") telOrden("/analizar");
+      else if (t === "atendieron") telOrden("/atendieron");
       else if (t === "copiar") { copiarTexto(NUM_LLAMADO); avisarTel("Número copiado"); }
       else if (t === "reintentar") telConsultar();
     };
@@ -903,6 +904,7 @@ function pintarTel() {
     <label class="tel-lab">Número<input class="tel-num" ${enCurso ? "disabled" : ""} value="${esc(enCurso ? e.numero : (numActual !== undefined ? numActual : NUM_LLAMADO))}" placeholder="+54…"></label>
     <div class="tel-estado f-${e.fase}"><i></i>${esc(estados[e.fase] || e.fase)}</div>
     ${e.msg && !["en_curso"].includes(e.fase) && e.fase !== "libre" ? `<p class="tel-msg ${e.fase === "error" ? "err" : ""}">${esc(e.msg)}</p>` : ""}
+    ${e.fase === "llamando" ? `<button class="tel-b sec" data-t="atendieron" title="Si ya escuchás el IVR y el panel sigue en Llamando…">Ya atendieron: empezar a marcar</button>` : ""}
     ${enCurso ? `<button class="tel-b rojo" data-t="cortar">Cortar</button>` : `<button class="tel-b verde" data-t="llamar">${e.fase === "libre" ? "Llamar" : "↻ Volver a llamar"}</button>`}
     ${e.fase === "terminada" && e.conv ? `<button class="tel-b sec" data-t="analizar">Analizar esta llamada</button>` : ""}
     <label class="tel-sw"><input type="checkbox" class="tel-auto" ${autoActual ? "checked" : ""}> Marcar solas con los tiempos originales</label>
