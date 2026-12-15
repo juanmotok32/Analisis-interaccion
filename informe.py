@@ -810,7 +810,20 @@ function copiarTexto(t) { const viejo = () => { const x = document.createElement
   try { navigator.clipboard.writeText(t).catch(viejo); } catch (e) { viejo(); } }
 document.getElementById("tel").addEventListener("click", () => abrirTelefono(""));
 if (EX.tipo !== "WhatsApp" && NUM_LLAMADO) { const r = document.getElementById("repetir"); r.hidden = false; r.title = `Vuelve a llamar a ${NUM_LLAMADO}, el número al que entró esta llamada`;
-  r.addEventListener("click", () => { copiarTexto(NUM_LLAMADO); abrirTelefono(NUM_LLAMADO); }); }
+  r.addEventListener("click", async () => {
+    // el analizador (ejecutar.bat) llama desde el teléfono de Genesys del usuario y marca las teclas con los mismos tiempos
+    const teclas = P.filter(p => p.tipo === "tecla" && p.valor).map(p => ({ t: Math.max(0, p.ms - F[0].ini_ms), d: p.valor }));
+    abrirTelefono("");
+    const a = document.getElementById("aviso"), avisar = h => { a.innerHTML = h; a.classList.add("ver"); setTimeout(() => a.classList.remove("ver"), 10000); };
+    try {
+      const resp = await fetch("http://127.0.0.1:8765/repetir", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ numero: NUM_LLAMADO, teclas }) });
+      const j = await resp.json();
+      avisar(j.ok ? `Llamando a <b>${esc(NUM_LLAMADO)}</b> desde tu teléfono de Genesys. Las ${teclas.length} teclas se marcan solas; mirá el avance en el analizador.` : esc(j.error || "No se pudo repetir la llamada."));
+    } catch (e) {
+      copiarTexto(NUM_LLAMADO);
+      avisar(`Para que llame solo, abrí el analizador (<b>ejecutar.bat</b>). Mientras, copié <b>${esc(NUM_LLAMADO)}</b> para que lo pegues en el teléfono.`);
+    }
+  }); }
 const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const fechaLarga = iso => iso ? new Date(iso).toLocaleString("es-AR", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "None";
 

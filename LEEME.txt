@@ -81,3 +81,15 @@ SI ALGO FALLA
     o el flujo está en una división que el OAuth no tiene (hoy solo UAT).
   - "Sin permiso (403)": falta un permiso en el rol del OAuth o una división.
   - Error inesperado: queda guardado en informes/ultimo_error.txt
+
+REPETIR LLAMADA (opcional)
+--------------------------
+El botón «↻ Repetir llamada» del informe llama al mismo número desde TU teléfono de Genesys
+y marca solas las mismas teclas, con los mismos tiempos que la llamada original.
+Necesita el analizador abierto (ejecutar.bat) y, una sola vez, un OAuth client de usuario:
+  1. Admin > IT and Integrations > OAuth > Add Client.
+  2. Grant Type: «Code Authorization». Authorized redirect URIs: http://localhost:8765/callback
+  3. Scope: conversations y users:readonly. Guardar y copiar el Client ID (el secret no hace falta).
+  4. En el analizador: 🔑 Clientes > «Client ID para llamar» > pegarlo > Guardar.
+La primera vez se abre el navegador para que entres con tu usuario de Genesys.
+Tu usuario tiene que tener teléfono (WebRTC) y permiso para hacer llamadas.

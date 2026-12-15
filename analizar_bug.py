@@ -22,6 +22,7 @@ from tkinter import ttk, messagebox
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import genesys  # noqa: E402
 import informe  # noqa: E402
+import llamador  # noqa: E402
 import modelo  # noqa: E402
 import perfiles  # noqa: E402
 
@@ -411,6 +412,7 @@ class App:
         ttk.Button(abajo, text="📁  Abrir carpeta de informes", style="Abajo.TButton",
                    command=self.abrir_informes).pack(side="left", padx=(10, 0))
 
+        llamador.Llamador(leer_config, self.log, TOKEN).iniciar()   # para «Repetir llamada» del informe
         self.mostrar_cliente()
         if not leer_config().get("client_secret"):
             root.after(300, self.pedir_credenciales)
