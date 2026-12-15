@@ -412,7 +412,7 @@ class App:
         ttk.Button(abajo, text="📁  Abrir carpeta de informes", style="Abajo.TButton",
                    command=self.abrir_informes).pack(side="left", padx=(10, 0))
 
-        llamador.Llamador(leer_config, self.log, TOKEN, analizar=self.analizar_externo).iniciar()   # para «Repetir llamada» del informe
+        llamador.Llamador(leer_config, self.log, TOKEN, analizar=self.analizar_externo, carpeta_informes=CARPETA_INFORMES).iniciar()   # para «Repetir llamada» del informe
         self.mostrar_cliente()
         if not leer_config().get("client_secret"):
             root.after(300, self.pedir_credenciales)

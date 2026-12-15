@@ -13,20 +13,24 @@ import threading
 import time
 import urllib.parse
 import webbrowser
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import genesys
 
 PUERTO = 8765
 REDIRECT = f"http://localhost:{PUERTO}/callback"
+VENDOR = Path(__file__).resolve().parent / "vendor"
 
 
 class Llamador:
     """Una llamada de prueba a la vez. El informe consulta /estado y manda órdenes
     (/siguiente, /tecla, /auto, /cortar); un solo hilo habla con Genesys y las ejecuta en orden."""
 
-    def __init__(self, leer_cfg, log, ruta_sesion, analizar=None):
+    def __init__(self, leer_cfg, log, ruta_sesion, analizar=None, carpeta_informes=None):
         self.leer_cfg, self.log_app, self.ruta, self.analizar = leer_cfg, log, ruta_sesion, analizar
+        self.carpeta_informes = carpeta_informes
+        self._login_lock = threading.Lock()
         self._codigos = queue.Queue()
         self._ordenes = queue.Queue()
         self._lock = threading.Lock()
@@ -58,11 +62,20 @@ class Llamador:
             def log_message(self, *a):
                 pass
 
-            def _resp(self, codigo, cuerpo, tipo="application/json"):
+            def _archivo(self, datos, tipo):
+                self.send_response(200)
+                self.send_header("Content-Type", tipo)
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(datos)))
+                self.end_headers()
+                self.wfile.write(datos)
+
+            def _resp(self, codigo, cuerpo, tipo="application/json", cors=True):
                 datos = (cuerpo if isinstance(cuerpo, str) else json.dumps(cuerpo)).encode("utf-8")
                 self.send_response(codigo)
                 self.send_header("Content-Type", tipo + "; charset=utf-8")
-                self.send_header("Access-Control-Allow-Origin", "*")
+                if cors:
+                    self.send_header("Access-Control-Allow-Origin", "*")
                 self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(datos)))
                 self.end_headers()
@@ -83,6 +96,26 @@ class Llamador:
                                            "Listo, ya podés cerrar esta pestaña y volver al informe.", "text/html")
                 if u.path == "/estado":
                     return self._resp(200, dueño.estado())
+                local = self.headers.get("Host") in (f"127.0.0.1:{PUERTO}", f"localhost:{PUERTO}")
+                if not local:          # evita que otra página use este servidor (DNS rebinding)
+                    return self._resp(403, {"ok": False})
+                if u.path == "/token":   # solo para el informe servido por acá (mismo origen), nunca para otras páginas
+                    origen = self.headers.get("Origin")
+                    if origen and origen not in (f"http://127.0.0.1:{PUERTO}", f"http://localhost:{PUERTO}"):
+                        return self._resp(403, {"ok": False})
+                    try:
+                        token, region = dueño.token_usuario()
+                        return self._resp(200, {"ok": True, "token": token, "region": region}, cors=False)
+                    except genesys.ErrorGenesys as e:
+                        return self._resp(200, {"ok": False, "error": str(e)}, cors=False)
+                if u.path.startswith(("/informe/", "/vendor/")):
+                    nombre = urllib.parse.unquote(u.path.split("/", 2)[2])
+                    base = dueño.carpeta_informes if u.path.startswith("/informe/") else VENDOR
+                    archivo = (base / nombre) if base and "/" not in nombre and "\\" not in nombre and not nombre.startswith(".") else None
+                    if not archivo or not archivo.is_file():
+                        return self._resp(404, {"ok": False})
+                    tipos = {".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm"}
+                    return self._archivo(archivo.read_bytes(), tipos.get(archivo.suffix, "application/octet-stream"))
                 self._resp(200, {"ok": True})
 
             def do_POST(self):
@@ -147,7 +180,7 @@ class Llamador:
 
     # --------------------------------------------------------------- login del usuario
     def _clave(self, cfg):
-        return f"usuario|{cfg['client_id_llamar']}|{cfg['region']}"
+        return f"usuario2|{cfg['client_id_llamar']}|{cfg['region']}"   # 2: hacen falta los scopes del audio
 
     def _token_guardado(self, cfg):
         try:
@@ -168,6 +201,24 @@ class Llamador:
             self.ruta.write_text(json.dumps(todas), encoding="utf-8")
         except OSError:
             pass
+
+    def _cfg(self):
+        cfg = self.leer_cfg()
+        if not cfg.get("client_id_llamar"):
+            raise genesys.ErrorGenesys("Falta el «Client ID para llamar» en 🔑 Clientes del analizador (ver LEEME).")
+        cfg["region"] = cfg.get("region") or "sae1.pure.cloud"
+        return cfg
+
+    def token_usuario(self, forzar=False):
+        """Token del usuario (entra con el navegador si hace falta). Un solo login a la vez."""
+        cfg = self._cfg()
+        with self._login_lock:
+            token = None if forzar else self._token_guardado(cfg)
+            if not token:
+                g = genesys.Genesys(cfg["client_id_llamar"], "", cfg["region"], log=self.log)
+                self._login(cfg, g)
+                token = g.token
+        return token, cfg["region"]
 
     def _login(self, cfg, g):
         verifier = secrets.token_urlsafe(64)
@@ -205,15 +256,11 @@ class Llamador:
     def _repetir(self):
         g = mio = None
         try:
-            cfg = self.leer_cfg()
-            if not cfg.get("client_id_llamar"):
-                raise genesys.ErrorGenesys("Falta el «Client ID para llamar» en 🔑 Clientes del analizador (ver LEEME).")
-            cfg["region"] = cfg.get("region") or "sae1.pure.cloud"
+            cfg = self._cfg()
             g = genesys.Genesys(cfg["client_id_llamar"], "", cfg["region"], log=self.log)
-            g.token = self._token_guardado(cfg)
-            if not g.token:
+            if not self._token_guardado(cfg):
                 self._poner(msg="Entrá con tu usuario de Genesys en la pestaña que se abrió.")
-                self._login(cfg, g)
+            g.token, _ = self.token_usuario()
             numero = self.est["numero"]
             self.log("─" * 60)
             self.log(f"Repitiendo llamada a {numero} con {len(self.est['teclas'])} teclas", "titulo")
@@ -222,7 +269,7 @@ class Llamador:
             except genesys.ErrorGenesys as e:
                 if getattr(e, "codigo", None) != 401:
                     raise
-                self._login(cfg, g)        # el token guardado venció antes de tiempo
+                g.token, _ = self.token_usuario(forzar=True)        # el token guardado venció antes de tiempo
                 yo = g._http("GET", f"{g.api}/api/v2/users/me")["id"]
             conv = g._http("POST", f"{g.api}/api/v2/conversations/calls", {"phoneNumber": numero})["id"]
             self._poner(fase="llamando", conv=conv, msg="Llamando…")

@@ -94,6 +94,7 @@ body.con-tel #tel-panel{display:flex}
 .tel-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tel-pad button{font:inherit;font-size:20px;padding:10px 0;border-radius:50px;border:1px solid #cfd4da;background:#f7f8fa;cursor:pointer}
 .tel-pad button:disabled{opacity:.4;cursor:default}
+.tel-audio{margin:0;font-size:13px;padding:8px 10px;border-radius:8px;background:#f4f6fa;display:flex;flex-direction:column;gap:2px}.tel-audio small{color:#5b6070;font-size:12px}.tel-audio.a-en_llamada{background:#e6f6ea}.tel-audio.a-error{background:#fdecea;color:#b3261e}
 .tel-nota{margin:0;font-size:12px;color:#8a8fa0}
 .tel-log{margin:0;font-size:11px;background:#11131c;color:#d1d5db;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:140px;overflow:auto}
 .acciones button[aria-pressed=true]{background:#1f2633;color:#fff;border-color:#1f2633}
@@ -854,11 +855,53 @@ function abrirTel(abrir) {
   document.getElementById("tel").setAttribute("aria-pressed", abrir);
   if (abrir) { pintarTel(); telConsultar(); } else clearTimeout(TEL.timer);
 }
-function repetirLlamada() {
+// Audio en esta página: el kit WebRTC de Genesys atiende la llamada acá. Necesita que el informe lo sirva el analizador
+// (http://localhost:8765), porque abierto como archivo el navegador no deja usar el micrófono ni pedir el token.
+const SERVIDO = location.origin === LOCAL || location.origin === "http://localhost:8765";
+const AUDIO = { sdk: null, estado: SERVIDO ? "apagado" : "archivo", msg: "", el: null };
+function cargarScript(src) { return new Promise((ok, mal) => { const x = document.createElement("script"); x.src = src; x.onload = ok; x.onerror = () => mal(new Error("no se pudo cargar " + src)); document.head.appendChild(x); }); }
+async function iniciarAudio() {
+  if (!SERVIDO) return false;
+  const pintar = (estado, msg) => { AUDIO.estado = estado; AUDIO.msg = msg || ""; if (TEL.abierto) pintarTel(); };
+  try {
+    pintar("conectando", "Si el navegador lo pide, permití el micrófono.");
+    const t = await (await fetch("/token", { cache: "no-store" })).json();
+    if (!t.ok) throw new Error(t.error || "sin token");
+    if (AUDIO.sdk) { AUDIO.sdk.setAccessToken(t.token); pintar("listo"); return true; }
+    if (!window.GenesysCloudWebrtcSdk) await cargarScript("/vendor/genesys-cloud-webrtc-sdk.bundle.min.js");
+    AUDIO.el = AUDIO.el || Object.assign(document.body.appendChild(document.createElement("audio")), { autoplay: true });
+    const Sdk = window.GenesysCloudWebrtcSdk.GenesysCloudWebrtcSdk || window.GenesysCloudWebrtcSdk.default;
+    const sdk = new Sdk({ accessToken: t.token, environment: t.region, allowedSessionTypes: ["softphone"], logLevel: "warn",
+                          optOutOfTelemetry: true, defaults: { audioElement: AUDIO.el } });
+    sdk.on("sdkError", e => pintar("error", (e && (e.message || e.type)) || "error del audio"));
+    sdk.on("sessionStarted", () => pintar("en_llamada", "Escuchando la llamada acá."));
+    sdk.on("sessionEnded", () => pintar("listo"));
+    try {   // si Genesys no contesta, se llama igual (sin audio acá) en vez de quedar esperando
+      await Promise.race([sdk.initialize(), new Promise((_, mal) => setTimeout(() => mal(new Error("Genesys no respondió en 15 s")), 15000))]);
+    } catch (e) { try { sdk.destroy(); } catch (x) {} throw e; }
+    AUDIO.sdk = sdk;
+    const st = sdk.station;
+    if (st && st.type && st.type !== "inin_webrtc_softphone") pintar("error", "Tu teléfono en Genesys no es WebRTC: elegí el WebRTC phone en Calls ⚙ para escuchar acá.");
+    else pintar("listo", "Cerrá las pestañas de Genesys: si no, la llamada puede atenderla esa pestaña en vez de esta.");
+    return true;
+  } catch (e) { pintar("error", "No se pudo conectar el audio (" + (e.message || e) + "). La llamada sale igual: escuchala en Genesys."); return false; }
+}
+async function repetirLlamada() {
   const n = (document.querySelector("#tel-panel .tel-num") || {}).value || NUM_LLAMADO;
   if (!n) return avisarTel("Poné el número al que querés llamar.");
   const auto = (document.querySelector("#tel-panel .tel-auto") || { checked: true }).checked;
+  if (!SERVIDO) {   // se reabre el informe desde el analizador para poder escuchar
+    try { await telPedir("/estado"); } catch (e) { TEL.sinServidor = true; return pintarTel(); }
+    location.href = `${LOCAL}/informe/${encodeURIComponent(decodeURIComponent(location.pathname.split("/").pop()))}#llamar=${encodeURIComponent(n.trim())}&auto=${auto ? 1 : 0}`;
+    return;
+  }
+  await iniciarAudio();   // el audio tiene que estar listo antes de que salga la llamada
   telOrden("/repetir", { numero: n.trim(), teclas: TECLAS, auto });
+}
+if (SERVIDO && location.hash.startsWith("#llamar=")) {
+  const q = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
+  setTimeout(async () => { abrirTel(true); await telConsultar(); const num = document.querySelector("#tel-panel .tel-num"), au = document.querySelector("#tel-panel .tel-auto");
+    if (num) num.value = q.get("llamar"); if (au) au.checked = q.get("auto") !== "0"; repetirLlamada(); }, 300);
 }
 function pintarTel() {
   let caja = document.getElementById("tel-panel");
@@ -913,7 +956,7 @@ function pintarTel() {
         ${prox && e.fase === "en_curso" && prox.en !== undefined ? `<small>se marca sola en ${Math.ceil(prox.en)} s</small>` : ""}</button>` : `<p class="tel-msg">La llamada original no tiene teclas marcadas.</p>`}
     <ol class="tel-lista">${teclas.map(t => `<li class="${t === prox ? "prox" : t.estado}"><span class="d">${esc(t.d)}</span><span class="q">${t.estado === "enviada" ? "✓ " : ""}${esc(t.pidio || "")}</span><span class="s">${fmtT(t.t / 1000)}</span></li>`).join("")}</ol>
     <div class="tel-pad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map(d => `<button data-t="tecla" data-v="${d}" ${e.fase === "en_curso" ? "" : "disabled"}>${d}</button>`).join("")}</div>
-    <p class="tel-nota">El audio sale por Genesys: tenelo abierto en otra pestaña. <a href="https://apps.${REGION}/directory/#/" target="_blank" rel="noopener">Abrir Genesys</a></p>
+    <p class="tel-audio a-${AUDIO.estado}">🎧 ${{archivo: "El audio se escucha acá: al llamar, el informe se reabre desde el analizador.", apagado: "El audio se escucha acá cuando llames.", conectando: "Conectando el audio…", listo: "Audio listo en esta página.", en_llamada: "Escuchando la llamada acá.", error: "Sin audio acá."}[AUDIO.estado]}${AUDIO.msg ? `<small>${esc(AUDIO.msg)}</small>` : ""}</p>
     ${(e.log || []).length ? `<pre class="tel-log">${esc(e.log.slice(-8).join("\n"))}</pre>` : ""}`;
 }
 document.getElementById("tel").addEventListener("click", () => abrirTel(!TEL.abierto));

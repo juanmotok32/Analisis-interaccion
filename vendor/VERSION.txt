@@ -1,0 +1,1 @@
+genesys-cloud-webrtc-sdk 14.5.0 (npm, MIT)
