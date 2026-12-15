@@ -412,7 +412,7 @@ class App:
         ttk.Button(abajo, text="📁  Abrir carpeta de informes", style="Abajo.TButton",
                    command=self.abrir_informes).pack(side="left", padx=(10, 0))
 
-        llamador.Llamador(leer_config, self.log, TOKEN).iniciar()   # para «Repetir llamada» del informe
+        llamador.Llamador(leer_config, self.log, TOKEN, analizar=self.analizar_externo).iniciar()   # para «Repetir llamada» del informe
         self.mostrar_cliente()
         if not leer_config().get("client_secret"):
             root.after(300, self.pedir_credenciales)
@@ -525,6 +525,15 @@ class App:
     def contar(self):
         n = len(genesys.extraer_conversation_ids(self.link.get("1.0", "end")))
         self.detectadas.config(text="" if not n else ("1 conversación detectada" if n == 1 else f"{n} conversaciones detectadas"))
+
+    def analizar_externo(self, conv):
+        """«Analizar esta llamada» desde el panel de llamadas del informe."""
+        def hacer():
+            self.link.delete("1.0", "end")
+            self.link.insert("1.0", conv)
+            self.contar()
+            self.iniciar()
+        self.root.after(0, hacer)
 
     def iniciar(self):
         if self.boton.instate(["disabled"]):

@@ -22,10 +22,34 @@ REDIRECT = f"http://localhost:{PUERTO}/callback"
 
 
 class Llamador:
-    def __init__(self, leer_cfg, log, ruta_sesion):
-        self.leer_cfg, self.log, self.ruta = leer_cfg, log, ruta_sesion
+    """Una llamada de prueba a la vez. El informe consulta /estado y manda órdenes
+    (/siguiente, /tecla, /auto, /cortar); un solo hilo habla con Genesys y las ejecuta en orden."""
+
+    def __init__(self, leer_cfg, log, ruta_sesion, analizar=None):
+        self.leer_cfg, self.log_app, self.ruta, self.analizar = leer_cfg, log, ruta_sesion, analizar
         self._codigos = queue.Queue()
-        self._ocupado = threading.Lock()
+        self._ordenes = queue.Queue()
+        self._lock = threading.Lock()
+        self.est = {"fase": "libre", "log": []}
+
+    def log(self, texto, tipo=""):
+        self.log_app(texto, tipo)
+        if tipo != "http" and texto.strip("─ "):
+            with self._lock:
+                self.est["log"] = (self.est.get("log") or [])[-40:] + [time.strftime("%H:%M:%S ") + texto.strip()]
+
+    def _poner(self, **cambios):
+        with self._lock:
+            self.est.update(cambios)
+
+    def estado(self):
+        with self._lock:
+            e = json.loads(json.dumps(self.est))
+        prox = next((t for t in e.get("teclas") or [] if t["estado"] == "pendiente"), None)
+        if prox and e.get("fase") == "en_curso" and e.get("auto") and prox.get("vence"):
+            prox["en"] = max(0, round(prox["vence"] - time.time(), 1))
+        e["ahora"] = time.time()
+        return e
 
     def iniciar(self):
         dueño = self
@@ -35,10 +59,11 @@ class Llamador:
                 pass
 
             def _resp(self, codigo, cuerpo, tipo="application/json"):
-                datos = cuerpo.encode("utf-8")
+                datos = (cuerpo if isinstance(cuerpo, str) else json.dumps(cuerpo)).encode("utf-8")
                 self.send_response(codigo)
                 self.send_header("Content-Type", tipo + "; charset=utf-8")
                 self.send_header("Access-Control-Allow-Origin", "*")
+                self.send_header("Cache-Control", "no-store")
                 self.send_header("Content-Length", str(len(datos)))
                 self.end_headers()
                 self.wfile.write(datos)
@@ -54,26 +79,19 @@ class Llamador:
                 if u.path == "/callback":
                     q = urllib.parse.parse_qs(u.query)
                     dueño._codigos.put((q.get("code") or [""])[0] or ("error:" + (q.get("error_description") or q.get("error") or ["?"])[0]))
-                    self._resp(200, "<meta charset=utf-8><body style='font:16px sans-serif;padding:40px'>"
-                                    "Listo, ya podés cerrar esta pestaña y volver al informe.", "text/html")
-                else:
-                    self._resp(200, '{"ok": true}')
+                    return self._resp(200, "<meta charset=utf-8><body style='font:16px sans-serif;padding:40px'>"
+                                           "Listo, ya podés cerrar esta pestaña y volver al informe.", "text/html")
+                if u.path == "/estado":
+                    return self._resp(200, dueño.estado())
+                self._resp(200, {"ok": True})
 
             def do_POST(self):
-                if self.path != "/repetir":
-                    return self._resp(404, '{"ok": false}')
                 try:
                     pedido = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-                    numero = str(pedido.get("numero") or "").strip()
-                    teclas = [(int(t["t"]), str(t["d"])) for t in pedido.get("teclas") or [] if str(t.get("d") or "")]
-                except (ValueError, KeyError, TypeError):
-                    return self._resp(400, '{"ok": false, "error": "pedido inválido"}')
-                if not numero:
-                    return self._resp(400, '{"ok": false, "error": "falta el número"}')
-                if not dueño._ocupado.acquire(blocking=False):
-                    return self._resp(409, '{"ok": false, "error": "ya hay una llamada repitiéndose"}')
-                threading.Thread(target=dueño._repetir, args=(numero, teclas), daemon=True).start()
-                self._resp(202, '{"ok": true}')
+                except ValueError:
+                    return self._resp(400, {"ok": False, "error": "pedido inválido"})
+                ok, error = dueño.orden(self.path, pedido)
+                self._resp(200 if ok else 409, {"ok": ok, "error": error})
 
         try:
             srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), H)
@@ -81,6 +99,46 @@ class Llamador:
             self.log(f"⚠ No pude abrir el puerto {PUERTO}: «Repetir llamada» no va a funcionar (¿hay otro analizador abierto?).", "err")
             return
         threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def orden(self, ruta, pedido):
+        """Lo que pide el informe. Devuelve (ok, error)."""
+        fase = self.est.get("fase")
+        if ruta == "/repetir":
+            if fase in ("login", "llamando", "en_curso"):
+                return False, "Ya hay una llamada de prueba en curso."
+            numero = str(pedido.get("numero") or "").strip()
+            if not numero:
+                return False, "Falta el número."
+            try:
+                teclas = sorted(({"t": int(t["t"]), "d": str(t["d"]), "pidio": str(t.get("pidio") or "")[:200], "estado": "pendiente"}
+                                 for t in pedido.get("teclas") or [] if str(t.get("d") or "")), key=lambda t: t["t"])
+            except (ValueError, KeyError, TypeError):
+                return False, "Teclas inválidas."
+            while not self._ordenes.empty():
+                self._ordenes.get_nowait()
+            with self._lock:
+                self.est = {"fase": "login", "numero": numero, "teclas": teclas, "auto": bool(pedido.get("auto", True)),
+                        "conv": None, "t0": None, "msg": "Conectando con Genesys…", "log": []}
+            threading.Thread(target=self._repetir, daemon=True).start()
+            return True, ""
+        if ruta == "/analizar":
+            if not (self.analizar and self.est.get("conv")):
+                return False, "No hay llamada para analizar."
+            self.analizar(self.est["conv"])
+            return True, ""
+        if ruta == "/auto":
+            self._poner(auto=bool(pedido.get("auto")))
+            self._ordenes.put(("replanificar", None))
+            return True, ""
+        if ruta in ("/siguiente", "/tecla", "/cortar"):
+            if fase not in ("llamando", "en_curso") or (ruta != "/cortar" and fase != "en_curso"):
+                return False, "No hay una llamada atendida."
+            d = str(pedido.get("d") or "")
+            if ruta == "/tecla" and not (d and all(c in "0123456789*#" for c in d)):
+                return False, "Tecla inválida."
+            self._ordenes.put((ruta[1:], d))
+            return True, ""
+        return False, "Orden desconocida."
 
     # --------------------------------------------------------------- login del usuario
     def _clave(self, cfg):
@@ -130,18 +188,30 @@ class Llamador:
         self._guardar_token(cfg, g.token, time.time() + int(r.get("expires_in") or 3600))
 
     # --------------------------------------------------------------- la llamada
-    def _repetir(self, numero, teclas):
+    def _planificar(self, desde, t_ref):
+        """La próxima tecla pendiente vence a la misma distancia de la anterior que en la llamada original."""
+        with self._lock:
+            pend = [t for t in self.est["teclas"] if t["estado"] == "pendiente"]
+            for t in self.est["teclas"]:
+                t.pop("vence", None)
+            if pend:
+                pend[0]["vence"] = desde + (pend[0]["t"] - t_ref) / 1000
+
+    def _repetir(self):
+        g = mio = None
         try:
             cfg = self.leer_cfg()
             if not cfg.get("client_id_llamar"):
-                raise genesys.ErrorGenesys("Falta el «Client ID para llamar» en 🔑 Clientes (ver LEEME).")
+                raise genesys.ErrorGenesys("Falta el «Client ID para llamar» en 🔑 Clientes del analizador (ver LEEME).")
             cfg["region"] = cfg.get("region") or "sae1.pure.cloud"
             g = genesys.Genesys(cfg["client_id_llamar"], "", cfg["region"], log=self.log)
             g.token = self._token_guardado(cfg)
             if not g.token:
+                self._poner(msg="Entrá con tu usuario de Genesys en la pestaña que se abrió.")
                 self._login(cfg, g)
+            numero = self.est["numero"]
             self.log("─" * 60)
-            self.log(f"Repitiendo llamada a {numero} con {len(teclas)} teclas", "titulo")
+            self.log(f"Repitiendo llamada a {numero} con {len(self.est['teclas'])} teclas", "titulo")
             try:
                 yo = g._http("GET", f"{g.api}/api/v2/users/me")["id"]
             except genesys.ErrorGenesys as e:
@@ -150,29 +220,62 @@ class Llamador:
                 self._login(cfg, g)        # el token guardado venció antes de tiempo
                 yo = g._http("GET", f"{g.api}/api/v2/users/me")["id"]
             conv = g._http("POST", f"{g.api}/api/v2/conversations/calls", {"phoneNumber": numero})["id"]
-            self.log(f"   Llamando… conversación {conv}")
-            mio, t0, limite = None, None, time.time() + 90
-            while not t0:               # espera a que atiendan del otro lado
-                if time.time() > limite:
-                    raise genesys.ErrorGenesys("No atendieron en 90 s.")
-                time.sleep(0.5)
-                parts = g._http("GET", f"{g.api}/api/v2/conversations/calls/{conv}").get("participants") or []
-                mio = next((p["id"] for p in parts if (p.get("user") or {}).get("id") == yo), mio)
-                if any(p.get("state") in ("disconnected", "terminated") for p in parts if p["id"] == mio):
-                    raise genesys.ErrorGenesys("La llamada se cortó antes de que atiendan.")
-                if mio and any(p["id"] != mio and p.get("state") == "connected" for p in parts):
-                    t0 = time.time()
-            self.log("   Atendieron. Marcando las teclas con los tiempos de la llamada original.")
-            for ms, digitos in sorted(teclas):
-                espera = t0 + ms / 1000 - time.time()
-                if espera > 0:
-                    time.sleep(espera)
-                g._http("POST", f"{g.api}/api/v2/conversations/{conv}/participants/{mio}/digits", {"digits": digitos})
-                self.log(f"   ☎ {digitos}  ({ms / 1000:.0f} s)")
-            self.log("Listo: se marcaron todas las teclas. Cuando cortes, analizá la nueva llamada.", "titulo")
+            self._poner(fase="llamando", conv=conv, msg="Llamando…")
+            self.log(f"Llamando… conversación {conv}")
+            limite, consulta, t_ref, cortar = time.time() + 90, 0, 0, False
+            while True:
+                try:
+                    orden, dato = self._ordenes.get(timeout=0.2)
+                except queue.Empty:
+                    orden = dato = None
+                fase = self.est["fase"]
+                cortar = cortar or orden == "cortar"
+                if cortar and mio:
+                    g._http("PATCH", f"{g.api}/api/v2/conversations/calls/{conv}/participants/{mio}", {"state": "disconnected"})
+                    self.log("Cortaste la llamada.")
+                    break
+                if time.time() >= consulta:             # estado real de la llamada cada 1.5 s
+                    consulta = time.time() + 1.5
+                    parts = g._http("GET", f"{g.api}/api/v2/conversations/calls/{conv}").get("participants") or []
+                    mio = next((p["id"] for p in parts if (p.get("user") or {}).get("id") == yo), mio)
+                    if mio and any(p["id"] == mio and p.get("state") in ("disconnected", "terminated") for p in parts):
+                        self.log("La llamada terminó.")
+                        break
+                    if fase == "llamando":
+                        if mio and any(p["id"] != mio and p.get("state") == "connected" for p in parts):
+                            self._poner(fase="en_curso", t0=time.time(), msg="En curso")
+                            self.log("Atendieron.")
+                            self._planificar(time.time(), 0)
+                        elif time.time() > limite:
+                            raise genesys.ErrorGenesys("No atendieron en 90 s. ¿Tenés Genesys abierto en otra pestaña con el teléfono WebRTC?")
+                        continue
+                if fase != "en_curso":
+                    continue
+                if orden == "replanificar":
+                    self._planificar(time.time(), t_ref)
+                    continue
+                if orden == "tecla":
+                    self._marcar(g, conv, mio, dato, "a mano")
+                    continue
+                with self._lock:
+                    prox = next((t for t in self.est["teclas"] if t["estado"] == "pendiente"), None)
+                    vencio = prox and self.est.get("auto") and prox.get("vence") and time.time() >= prox["vence"]
+                if prox and (orden == "siguiente" or vencio):
+                    self._marcar(g, conv, mio, prox["d"], "ya" if orden == "siguiente" else "sola")
+                    with self._lock:
+                        prox["estado"] = "enviada"
+                    t_ref = prox["t"]
+                    self._planificar(time.time(), t_ref)
+                    if not any(t["estado"] == "pendiente" for t in self.est["teclas"]):
+                        self.log("Se marcaron todas las teclas. Cuando termine, cortá o esperá.")
+            self._poner(fase="terminada", msg="Terminó. Esperá ~1 minuto y tocá «Analizar esta llamada».")
         except genesys.ErrorGenesys as e:
             self.log("ERROR al repetir la llamada: " + str(e), "err")
-        except Exception as e:      # que un error inesperado no deje el servidor trabado
+            self._poner(fase="error", msg=str(e))
+        except Exception as e:      # que un error inesperado no deje la llamada trabada
             self.log(f"ERROR al repetir la llamada: {e.__class__.__name__}: {e}", "err")
-        finally:
-            self._ocupado.release()
+            self._poner(fase="error", msg=f"{e.__class__.__name__}: {e}")
+
+    def _marcar(self, g, conv, mio, digitos, como):
+        g._http("POST", f"{g.api}/api/v2/conversations/{conv}/participants/{mio}/digits", {"digits": digitos})
+        self.log(f"☎ {digitos}  ({como})")

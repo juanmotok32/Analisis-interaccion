@@ -69,6 +69,34 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
 .resultados .que{color:#6a7178;font-size:12px;display:block}
 .esta{margin-left:auto;border:0;background:#1f3a5f;color:#fff;font-weight:600;padding:9px 18px;border-radius:9px}
 .esta:hover{background:#163050}
+body.con-tel{padding-right:400px}
+#tel-panel{display:none;position:fixed;top:0;right:0;bottom:0;width:400px;background:#fff;border-left:1px solid #d9dde6;box-shadow:-8px 0 24px rgba(20,24,40,.08);z-index:45;flex-direction:column;font-size:14px}
+body.con-tel #tel-panel{display:flex}
+#tel-panel header{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #e6e8ee;font-size:16px}
+#tel-panel header button{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:#5b6070}
+.tel-cuerpo{padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:12px}.tel-cuerpo>*{flex-shrink:0}
+.tel-lab{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5b6070}
+.tel-num{font:inherit;font-size:16px;padding:8px 10px;border:1px solid #cfd4da;border-radius:8px}
+.tel-estado{display:flex;align-items:center;gap:8px;font-weight:700}
+.tel-estado i{width:10px;height:10px;border-radius:50%;background:#9aa1ad}
+.tel-estado.f-en_curso i{background:#2e9d4a}.tel-estado.f-llamando i,.tel-estado.f-login i{background:#e0a100}.tel-estado.f-error i{background:#c62828}
+.tel-msg{margin:0;color:#3d4250}.tel-msg.err{color:#b3261e}
+.tel-b{font:inherit;font-size:15px;padding:10px 14px;border-radius:10px;border:1px solid #cfd4da;background:#fff;cursor:pointer}
+.tel-b.verde{background:#b5e61d;border-color:#3aa63a;font-weight:700}.tel-b.rojo{background:#c62828;border-color:#c62828;color:#fff;font-weight:700}
+.tel-b.prox{background:#1f2633;color:#fff;border-color:#1f2633;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tel-b.prox b{font-size:20px}.tel-b.prox small{opacity:.7;font-size:12px}
+.tel-b:disabled{opacity:.45;cursor:default}
+.tel-sw{display:flex;gap:8px;align-items:center;font-size:13px}
+.tel-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
+.tel-lista li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:baseline;padding:6px 8px;border-radius:8px;background:#f4f6fa}
+.tel-lista li.prox{background:#e8eefc;outline:2px solid #3b5bdb}.tel-lista li.enviada{opacity:.55}
+.tel-lista .d{font-weight:700;min-width:22px}.tel-lista .q{font-size:12px;color:#5b6070;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tel-lista .s{font-size:12px;color:#8a8fa0}
+.tel-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tel-pad button{font:inherit;font-size:20px;padding:10px 0;border-radius:50px;border:1px solid #cfd4da;background:#f7f8fa;cursor:pointer}
+.tel-pad button:disabled{opacity:.4;cursor:default}
+.tel-nota{margin:0;font-size:12px;color:#8a8fa0}
+.tel-log{margin:0;font-size:11px;background:#11131c;color:#d1d5db;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:140px;overflow:auto}
+.acciones button[aria-pressed=true]{background:#1f2633;color:#fff;border-color:#1f2633}
 .aviso{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2125;color:#fff;padding:11px 18px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:50}
 .aviso.ver{opacity:1}
 
@@ -283,7 +311,7 @@ mark{background:#ffe27a;color:inherit;border-radius:2px;padding:0 1px}
     <input id="q" type="search" placeholder="Buscar en toda la llamada (Ctrl+F): tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
     <div class="resultados" id="res"></div>
   </div>
-  <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><button id="tel" title="Abre Genesys para usar el teléfono">📞 Teléfono</button><button id="repetir" class="rep" hidden>↻ Repetir llamada</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
+  <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><button id="tel" aria-pressed="false" title="Panel para llamar y marcar las teclas">📞 Llamadas</button><button id="repetir" class="rep" hidden>↻ Repetir llamada</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
 </div>
 <section class="aud" id="audio"></section>
 <div id="raiz"></div>
@@ -793,37 +821,102 @@ document.addEventListener("click", e => {
 })();
 
 const EX = __EXTRAS__ || {};
-// Teléfono: Genesys no tiene un link para marcar directo, así que se abre en un popup (como Architect) y el número queda copiado.
+// Panel de llamadas: el analizador (ejecutar.bat) llama desde el teléfono de Genesys del usuario y marca las teclas.
+// Genesys no deja meter su pantalla en otra página ni tocar sus botones desde afuera, así que el panel es propio.
 const NUM_LLAMADO = (() => { if (L.numero_llamado) return String(L.numero_llamado).replace(/^tel:/, "");
   for (const pp of (EX.detalle && EX.detalle.participants) || []) for (const se of pp.sessions || []) if (se.mediaType === "voice" && se.dnis) return String(se.dnis).replace(/^tel:/, "").split(";")[0];
   return ""; })();
-function abrirTelefono(numero) {
-  const url = `https://apps.${REGION}/directory/#/`, w = 430, h = Math.round(screen.availHeight * .85);
-  const win = window.open(url, "genesys_telefono", `popup=yes,width=${w},height=${h},left=${screen.availWidth - w - 20 + (screen.availLeft || 0)},top=${Math.round((screen.availHeight - h) / 2 + (screen.availTop || 0))}`);
-  const a = document.getElementById("aviso");
-  a.innerHTML = !win ? `El navegador bloqueó la ventana. <a href="${url}" target="_blank" rel="noopener">Abrir Genesys</a>`
-    : numero ? `Copié <b>${esc(numero)}</b>: en el teléfono de Genesys pegalo (Ctrl+V) en «Enter a number» y llamá.` : "Abrí el teléfono desde el ícono 📞 de la barra de Genesys.";
-  a.classList.add("ver"); setTimeout(() => a.classList.remove("ver"), 8000);
-  if (win) win.focus();
-}
+const LOCAL = "http://127.0.0.1:8765";
+const TECLAS = P.filter(p => p.tipo === "tecla" && p.valor).map(p => ({ t: Math.max(0, p.ms - F[0].ini_ms), d: p.valor, pidio: audTxt(p.pidio).slice(0, 200) }));
+const TEL = { abierto: false, timer: 0, est: null, sinServidor: false };
 function copiarTexto(t) { const viejo = () => { const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); };
   try { navigator.clipboard.writeText(t).catch(viejo); } catch (e) { viejo(); } }
-document.getElementById("tel").addEventListener("click", () => abrirTelefono(""));
-if (EX.tipo !== "WhatsApp" && NUM_LLAMADO) { const r = document.getElementById("repetir"); r.hidden = false; r.title = `Vuelve a llamar a ${NUM_LLAMADO}, el número al que entró esta llamada`;
-  r.addEventListener("click", async () => {
-    // el analizador (ejecutar.bat) llama desde el teléfono de Genesys del usuario y marca las teclas con los mismos tiempos
-    const teclas = P.filter(p => p.tipo === "tecla" && p.valor).map(p => ({ t: Math.max(0, p.ms - F[0].ini_ms), d: p.valor }));
-    abrirTelefono("");
-    const a = document.getElementById("aviso"), avisar = h => { a.innerHTML = h; a.classList.add("ver"); setTimeout(() => a.classList.remove("ver"), 10000); };
-    try {
-      const resp = await fetch("http://127.0.0.1:8765/repetir", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ numero: NUM_LLAMADO, teclas }) });
-      const j = await resp.json();
-      avisar(j.ok ? `Llamando a <b>${esc(NUM_LLAMADO)}</b> desde tu teléfono de Genesys. Las ${teclas.length} teclas se marcan solas; mirá el avance en el analizador.` : esc(j.error || "No se pudo repetir la llamada."));
-    } catch (e) {
-      copiarTexto(NUM_LLAMADO);
-      avisar(`Para que llame solo, abrí el analizador (<b>ejecutar.bat</b>). Mientras, copié <b>${esc(NUM_LLAMADO)}</b> para que lo pegues en el teléfono.`);
-    }
-  }); }
+async function telPedir(ruta, cuerpo) {
+  const r = await fetch(LOCAL + ruta, cuerpo === undefined ? { cache: "no-store" } : { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(cuerpo) });
+  return r.json();
+}
+async function telOrden(ruta, cuerpo) {
+  try { const j = await telPedir(ruta, cuerpo || {}); if (!j.ok) avisarTel(j.error || "No se pudo."); }
+  catch (e) { TEL.sinServidor = true; pintarTel(); }
+  telConsultar();
+}
+function avisarTel(t) { const a = document.getElementById("aviso"); a.textContent = t; a.classList.add("ver"); setTimeout(() => a.classList.remove("ver"), 6000); }
+async function telConsultar() {
+  clearTimeout(TEL.timer);
+  if (!TEL.abierto) return;
+  try { TEL.est = await telPedir("/estado"); TEL.sinServidor = false; } catch (e) { TEL.sinServidor = true; }
+  pintarTel();
+  TEL.timer = setTimeout(telConsultar, TEL.est && ["login", "llamando", "en_curso"].includes(TEL.est.fase) ? 400 : 1500);
+}
+function abrirTel(abrir) {
+  TEL.abierto = abrir;
+  document.body.classList.toggle("con-tel", abrir);
+  document.getElementById("tel").setAttribute("aria-pressed", abrir);
+  if (abrir) { pintarTel(); telConsultar(); } else clearTimeout(TEL.timer);
+}
+function repetirLlamada() {
+  const n = (document.querySelector("#tel-panel .tel-num") || {}).value || NUM_LLAMADO;
+  if (!n) return avisarTel("Poné el número al que querés llamar.");
+  const auto = (document.querySelector("#tel-panel .tel-auto") || { checked: true }).checked;
+  telOrden("/repetir", { numero: n.trim(), teclas: TECLAS, auto });
+}
+function pintarTel() {
+  let caja = document.getElementById("tel-panel");
+  if (!caja) {
+    caja = document.createElement("aside"); caja.id = "tel-panel"; caja.setAttribute("aria-label", "Llamadas");
+    document.body.appendChild(caja);
+    // pointerdown: el panel se redibuja seguido y un click podría caer entre dos dibujos; click queda para el teclado
+    const accion = e => {
+      if (e.type === "click" && e.detail !== 0) return;
+      const b = e.target.closest("[data-t]"); if (!b || b.disabled) return;
+      if (e.type === "pointerdown") e.preventDefault();
+      const t = b.dataset.t;
+      if (t === "cerrar") abrirTel(false);
+      else if (t === "llamar") repetirLlamada();
+      else if (t === "cortar") telOrden("/cortar");
+      else if (t === "siguiente") telOrden("/siguiente");
+      else if (t === "tecla") telOrden("/tecla", { d: b.dataset.v });
+      else if (t === "analizar") telOrden("/analizar");
+      else if (t === "copiar") { copiarTexto(NUM_LLAMADO); avisarTel("Número copiado"); }
+      else if (t === "reintentar") telConsultar();
+    };
+    caja.addEventListener("pointerdown", accion);
+    caja.addEventListener("click", accion);
+    caja.addEventListener("change", e => { if (e.target.classList.contains("tel-auto") && TEL.est && TEL.est.fase === "en_curso") telOrden("/auto", { auto: e.target.checked }); });
+    caja.innerHTML = `<header><b>📞 Llamadas</b><button data-t="cerrar" aria-label="Cerrar">×</button></header><div class="tel-cuerpo"></div>`;
+  }
+  const cu = caja.querySelector(".tel-cuerpo"), e = TEL.est || { fase: "libre" }, enCurso = ["login", "llamando", "en_curso"].includes(e.fase);
+  if (document.activeElement && document.activeElement.classList.contains("tel-num") && cu.dataset.fase === e.fase && !TEL.sinServidor) return;   // no cortar lo que está escribiendo
+  cu.dataset.fase = e.fase;
+  const numActual = (cu.querySelector(".tel-num") || {}).value;
+  const autoActual = cu.querySelector(".tel-auto") ? cu.querySelector(".tel-auto").checked : e.auto !== false;
+  if (TEL.sinServidor) {
+    cu.innerHTML = `<p class="tel-msg err">El analizador no está abierto. Abrí <b>ejecutar.bat</b> y tocá «Reintentar».</p>
+      <button class="tel-b" data-t="reintentar">Reintentar</button>${NUM_LLAMADO ? `<button class="tel-b sec" data-t="copiar">Copiar ${esc(NUM_LLAMADO)}</button>` : ""}`;
+    return;
+  }
+  const teclas = enCurso || e.fase === "terminada" ? e.teclas || [] : TECLAS.map(t => ({ ...t, estado: "pendiente" }));
+  const prox = teclas.find(t => t.estado === "pendiente");
+  const dur = e.t0 ? fmtT(Math.max(0, e.ahora - e.t0)) : "";
+  const estados = { libre: "Lista para llamar", login: "Conectando…", llamando: "Llamando…", en_curso: "En curso " + dur, terminada: "Terminó", error: "No se pudo" };
+  cu.innerHTML = `
+    <label class="tel-lab">Número<input class="tel-num" ${enCurso ? "disabled" : ""} value="${esc(enCurso ? e.numero : (numActual !== undefined ? numActual : NUM_LLAMADO))}" placeholder="+54…"></label>
+    <div class="tel-estado f-${e.fase}"><i></i>${esc(estados[e.fase] || e.fase)}</div>
+    ${e.msg && !["en_curso"].includes(e.fase) && e.fase !== "libre" ? `<p class="tel-msg ${e.fase === "error" ? "err" : ""}">${esc(e.msg)}</p>` : ""}
+    ${enCurso ? `<button class="tel-b rojo" data-t="cortar">Cortar</button>` : `<button class="tel-b verde" data-t="llamar">${e.fase === "libre" ? "Llamar" : "↻ Volver a llamar"}</button>`}
+    ${e.fase === "terminada" && e.conv ? `<button class="tel-b sec" data-t="analizar">Analizar esta llamada</button>` : ""}
+    <label class="tel-sw"><input type="checkbox" class="tel-auto" ${autoActual ? "checked" : ""}> Marcar solas con los tiempos originales</label>
+    ${teclas.length ? `<button class="tel-b prox" data-t="siguiente" ${e.fase === "en_curso" && prox ? "" : "disabled"}>
+        Ingresá el próximo número${prox ? `: <b>${esc(prox.d)}</b>` : ""}
+        ${prox && e.fase === "en_curso" && prox.en !== undefined ? `<small>se marca sola en ${Math.ceil(prox.en)} s</small>` : ""}</button>` : `<p class="tel-msg">La llamada original no tiene teclas marcadas.</p>`}
+    <ol class="tel-lista">${teclas.map(t => `<li class="${t === prox ? "prox" : t.estado}"><span class="d">${esc(t.d)}</span><span class="q">${t.estado === "enviada" ? "✓ " : ""}${esc(t.pidio || "")}</span><span class="s">${fmtT(t.t / 1000)}</span></li>`).join("")}</ol>
+    <div class="tel-pad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map(d => `<button data-t="tecla" data-v="${d}" ${e.fase === "en_curso" ? "" : "disabled"}>${d}</button>`).join("")}</div>
+    <p class="tel-nota">El audio sale por Genesys: tenelo abierto en otra pestaña. <a href="https://apps.${REGION}/directory/#/" target="_blank" rel="noopener">Abrir Genesys</a></p>
+    ${(e.log || []).length ? `<pre class="tel-log">${esc(e.log.slice(-8).join("\n"))}</pre>` : ""}`;
+}
+document.getElementById("tel").addEventListener("click", () => abrirTel(!TEL.abierto));
+if (EX.tipo !== "WhatsApp" && NUM_LLAMADO) { const r = document.getElementById("repetir"); r.hidden = false; r.title = `Vuelve a llamar a ${NUM_LLAMADO} y marca las mismas teclas`;
+  r.addEventListener("click", async () => { abrirTel(true); await telConsultar(); if (!TEL.sinServidor && !(TEL.est && ["login", "llamando", "en_curso"].includes(TEL.est.fase))) repetirLlamada(); }); }
 const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const fechaLarga = iso => iso ? new Date(iso).toLocaleString("es-AR", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "None";
 

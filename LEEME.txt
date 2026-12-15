@@ -84,8 +84,10 @@ SI ALGO FALLA
 
 REPETIR LLAMADA (opcional)
 --------------------------
-El botón «↻ Repetir llamada» del informe llama al mismo número desde TU teléfono de Genesys
-y marca solas las mismas teclas, con los mismos tiempos que la llamada original.
+El botón «↻ Repetir llamada» abre el panel «📞 Llamadas» a la derecha del informe: llama al mismo
+número desde TU teléfono de Genesys y marca solas las mismas teclas con los tiempos originales.
+«Ingresá el próximo número» marca la siguiente ya (para saltear un audio); también hay teclado,
+Cortar y «Analizar esta llamada». El audio sale por Genesys: tenelo abierto en otra pestaña.
 Necesita el analizador abierto (ejecutar.bat) y, una sola vez, un OAuth client de usuario:
   1. Admin > IT and Integrations > OAuth > Add Client.
   2. Grant Type: «Code Authorization». Authorized redirect URIs: http://localhost:8765/callback
