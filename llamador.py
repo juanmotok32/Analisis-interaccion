@@ -202,16 +202,21 @@ class Llamador:
         except OSError:
             pass
 
-    def _cfg(self):
-        cfg = self.leer_cfg()
+    def _cfg(self, cfg=None):
+        cfg = dict(cfg or self.leer_cfg())
+        # un solo OAuth (Code Authorization, sin secret) sirve para analizar y para llamar
+        cfg["client_id_llamar"] = cfg.get("client_id_llamar") or ("" if cfg.get("client_secret") else cfg.get("client_id", ""))
         if not cfg.get("client_id_llamar"):
-            raise genesys.ErrorGenesys("Falta el «Client ID para llamar» en 🔑 Clientes del analizador (ver LEEME).")
+            raise genesys.ErrorGenesys("Falta el Client ID del OAuth de usuario (Code Authorization) en 🔑 Clientes del analizador (ver LEEME).")
         cfg["region"] = cfg.get("region") or "sae1.pure.cloud"
         return cfg
 
-    def token_usuario(self, forzar=False):
+    def token_valido(self, cfg=None):
+        return bool(self._token_guardado(self._cfg(cfg)))
+
+    def token_usuario(self, forzar=False, cfg=None):
         """Token del usuario (entra con el navegador si hace falta). Un solo login a la vez."""
-        cfg = self._cfg()
+        cfg = self._cfg(cfg)
         with self._login_lock:
             token = None if forzar else self._token_guardado(cfg)
             if not token:

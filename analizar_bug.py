@@ -71,11 +71,21 @@ def analizar(link, cfg, avisar, log):
     g = genesys.Genesys(cfg["client_id"], cfg["client_secret"], cfg.get("region") or REGION_DEFECTO, log=log)
 
     avisar("Conectando con Genesys…")
-    if usar_token_guardado(g):
+    con_usuario = not cfg.get("client_secret")   # OAuth Code Authorization: se analiza con tu usuario
+
+    def entrar(forzar=False):
+        if con_usuario:
+            if not LLAMADOR.token_valido(cfg) or forzar:
+                avisar("Entrá con tu usuario de Genesys en el navegador…")
+            g.token, _ = LLAMADOR.token_usuario(forzar=forzar, cfg=cfg)
+        else:
+            g.login(); guardar_token(g)
+
+    if not con_usuario and usar_token_guardado(g):
         log("Login OK ✓ (sesión guardada)", "ok")
     else:
-        g.login(); guardar_token(g)
-        log("Login OK ✓", "ok")
+        entrar()
+        log("Login OK ✓" + (" (con tu usuario)" if con_usuario else ""), "ok")
 
     avisar("Buscando los flujos de la conversación…")
     try:
@@ -83,7 +93,7 @@ def analizar(link, cfg, avisar, log):
     except genesys.ErrorGenesys as e:
         if e.codigo != 401:
             raise
-        g.login(); guardar_token(g)          # la sesión guardada venció: se renueva y se reintenta
+        entrar(forzar=True)          # la sesión guardada venció: se renueva y se reintenta
         instancias = g.buscar_flujos(conv)
     T["busqueda"] = time.time()
     if not instancias:
@@ -217,6 +227,7 @@ def guardar_cache_prompts(cache):
 
 
 TOKEN = CONFIG.parent / "sesion.json"
+LLAMADOR = None   # servidor local: llamadas del informe y login con el usuario
 
 
 def usar_token_guardado(g):
@@ -412,9 +423,11 @@ class App:
         ttk.Button(abajo, text="📁  Abrir carpeta de informes", style="Abajo.TButton",
                    command=self.abrir_informes).pack(side="left", padx=(10, 0))
 
-        llamador.Llamador(leer_config, self.log, TOKEN, analizar=self.analizar_externo, carpeta_informes=CARPETA_INFORMES).iniciar()   # para «Repetir llamada» del informe
+        global LLAMADOR
+        LLAMADOR = llamador.Llamador(leer_config, self.log, TOKEN, analizar=self.analizar_externo, carpeta_informes=CARPETA_INFORMES)
+        LLAMADOR.iniciar()   # para «Repetir llamada» del informe y el login con tu usuario
         self.mostrar_cliente()
-        if not leer_config().get("client_secret"):
+        if not leer_config().get("client_id"):
             root.after(300, self.pedir_credenciales)
 
     def mostrar_cliente(self):
@@ -443,8 +456,12 @@ class App:
     def pedir_credenciales(self, elegir=None):
         def probar(cid, secret, region):
             g = genesys.Genesys(cid, secret, region)
-            g.login()
-            guardar_token(g)
+            if secret:
+                g.login()
+                guardar_token(g)
+            else:   # OAuth de usuario: entra con el navegador y prueba que el token sirva
+                g.token, _ = LLAMADOR.token_usuario(forzar=True, cfg={"client_id": cid, "region": region})
+                g._http("GET", f"{g.api}/api/v2/users/me")
         perfiles.VentanaClientes(self.root, CONFIG, probar, self.mostrar_cliente, elegir)
 
     # ---- historial
@@ -544,7 +561,7 @@ class App:
                                 "Podés pegar varios, uno por línea.")
             return
         cfg = leer_config()
-        if not cfg.get("client_secret"):
+        if not cfg.get("client_id"):
             self.pedir_credenciales()
             return
         self.boton.state(["disabled"])

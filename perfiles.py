@@ -96,7 +96,7 @@ class VentanaClientes:
         self.campos = {}
         for i, (clave, etiqueta) in enumerate((("nombre", "Nombre"), ("client_id", "Client ID"),
                                                ("client_secret", "Client Secret"), ("region", "Región"),
-                                               ("client_id_llamar", "Client ID para llamar")), 1):
+                                               ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)")), 1):
             tk.Label(der, text=etiqueta, bg=FONDO, font=("Segoe UI", 10)).grid(row=i, column=0, sticky="w", pady=5)
             e = ttk.Entry(der, font=("Segoe UI", 10), show="•" if clave == "client_secret" else "")
             e.grid(row=i, column=1, sticky="ew", pady=5, padx=(10, 0))
@@ -105,7 +105,7 @@ class VentanaClientes:
         self.ojo.grid(row=3, column=2, padx=(6, 0))
         self.estado = tk.Label(der, text="", bg=FONDO, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=420)
         self.estado.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 0))
-        tk.Label(der, text="Se guardan solo en esta compu. «Client ID para llamar» es opcional: solo para «Repetir llamada».", bg=FONDO, fg="#8a8fa0",
+        tk.Label(der, text="Se guardan solo en esta compu. Con un OAuth «Code Authorization» dejá el Secret vacío: entrás con tu usuario.", bg=FONDO, fg="#8a8fa0",
                  font=("Segoe UI", 8)).grid(row=7, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         bot = tk.Frame(der, bg=FONDO)
@@ -216,8 +216,8 @@ class VentanaClientes:
         if any(p["nombre"].lower() == f["nombre"].lower() and p["id"] != self.sel for p in self.datos["perfiles"]):
             messagebox.showwarning("Nombre repetido", f"Ya hay un cliente llamado «{f['nombre']}».", parent=self.v)
             return False
-        if not f["client_id"] or not f["client_secret"]:
-            messagebox.showwarning("Faltan datos", "Completá el Client ID y el Client Secret.", parent=self.v)
+        if not f["client_id"]:
+            messagebox.showwarning("Faltan datos", "Completá el Client ID.", parent=self.v)
             return False
         f["region"] = f["region"] or REGION_DEFECTO
         if self.sel is None:
@@ -255,8 +255,8 @@ class VentanaClientes:
 
     def probar_conexion(self):
         f = self._form()
-        if not f["client_id"] or not f["client_secret"]:
-            messagebox.showwarning("Faltan datos", "Completá el Client ID y el Client Secret.", parent=self.v)
+        if not f["client_id"]:
+            messagebox.showwarning("Faltan datos", "Completá el Client ID.", parent=self.v)
             return
         self.b_probar.state(["disabled"])
         self.estado.config(text="Probando la conexión con Genesys…", fg="#4338ca")
