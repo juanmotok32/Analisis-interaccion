@@ -86,6 +86,7 @@ body.con-tel #tel-panel{display:flex}
 .tel-b.prox{background:#1f2633;color:#fff;border-color:#1f2633;display:flex;flex-direction:column;align-items:center;gap:2px}
 .tel-b.prox b{font-size:20px}.tel-b.prox small{opacity:.7;font-size:12px}
 .tel-b:disabled{opacity:.45;cursor:default}
+.tel-b.cargando{opacity:.8}.spin{display:inline-block;width:14px;height:14px;margin-right:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:gira .8s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}
 .tel-sw{display:flex;gap:8px;align-items:center;font-size:13px}
 .tel-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
 .tel-lista li{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:baseline;padding:6px 8px;border-radius:8px;background:#f4f6fa}
@@ -889,6 +890,8 @@ async function iniciarAudio() {
 async function repetirLlamada() {
   const n = (document.querySelector("#tel-panel .tel-num") || {}).value || NUM_LLAMADO;
   if (!n) return avisarTel("Poné el número al que querés llamar.");
+  TEL.cargando = true; pintarTel();
+  try {
   const auto = (document.querySelector("#tel-panel .tel-auto") || { checked: true }).checked;
   if (!SERVIDO) {   // se reabre el informe desde el analizador para poder escuchar
     try { await telPedir("/estado"); } catch (e) { TEL.sinServidor = true; return pintarTel(); }
@@ -896,7 +899,8 @@ async function repetirLlamada() {
     return;
   }
   await iniciarAudio();   // el audio tiene que estar listo antes de que salga la llamada
-  telOrden("/repetir", { numero: n.trim(), teclas: TECLAS, auto });
+  await telOrden("/repetir", { numero: n.trim(), teclas: TECLAS, auto });
+  } finally { TEL.cargando = false; pintarTel(); }
 }
 if (SERVIDO && location.hash.startsWith("#llamar=")) {
   const q = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
@@ -952,7 +956,7 @@ function pintarTel() {
     <div class="tel-estado f-${e.fase}"><i></i>${esc(estados[e.fase] || e.fase)}</div>
     ${e.msg && !["en_curso"].includes(e.fase) && e.fase !== "libre" ? `<p class="tel-msg ${e.fase === "error" ? "err" : ""}">${esc(e.msg)}</p>` : ""}
     ${e.fase === "llamando" ? `<button class="tel-b sec" data-t="atendieron" title="Si ya escuchás el IVR y el panel sigue en Llamando…">Ya atendieron: empezar a marcar</button>` : ""}
-    ${enCurso ? `<button class="tel-b rojo" data-t="cortar">Cortar</button>` : `<button class="tel-b verde" data-t="llamar">${e.fase === "libre" ? "Llamar" : "↻ Volver a llamar"}</button>`}
+    ${enCurso ? `<button class="tel-b rojo" data-t="cortar">Cortar</button>` : TEL.cargando ? `<button class="tel-b verde cargando" disabled><span class="spin" aria-hidden="true"></span>Cargando…</button>` : `<button class="tel-b verde" data-t="llamar">${e.fase === "libre" ? "Llamar" : "↻ Volver a llamar"}</button>`}
     ${e.fase === "terminada" && e.conv ? `<button class="tel-b sec" data-t="analizar">Analizar esta llamada</button>` : ""}
     <label class="tel-sw"><input type="checkbox" class="tel-auto" ${autoActual ? "checked" : ""}> Marcar solas con los tiempos originales</label>
     ${teclas.length ? `<button class="tel-b prox" data-t="siguiente" ${e.fase === "en_curso" && prox ? "" : "disabled"}>
