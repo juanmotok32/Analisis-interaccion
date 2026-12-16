@@ -88,9 +88,9 @@ body.con-tel #tel-panel{display:flex}
 .tel-b:disabled{opacity:.45;cursor:default}
 .tel-sw{display:flex;gap:8px;align-items:center;font-size:13px}
 .tel-lista{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow:auto}
-.tel-lista li{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:baseline;padding:6px 8px;border-radius:8px;background:#f4f6fa}
+.tel-lista li{display:grid;grid-template-columns:auto 1fr auto auto;gap:8px;align-items:baseline;padding:6px 8px;border-radius:8px;background:#f4f6fa}
 .tel-lista li.prox{background:#e8eefc;outline:2px solid #3b5bdb}.tel-lista li.enviada{opacity:.55}
-.tel-lista .d{font-weight:700;min-width:22px}.tel-lista .q{font-size:12px;color:#5b6070;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tel-lista .s{font-size:12px;color:#8a8fa0}
+.tel-lista .d{font-weight:700;min-width:22px}.tel-lista .q{font-size:12px;color:#5b6070;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tel-lista .s{font-size:12px;color:#8a8fa0}.tel-lista .ed{border:0;background:none;color:#2e9e2e;font-size:16px;cursor:pointer;padding:0 2px}
 .tel-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .tel-pad button{font:inherit;font-size:20px;padding:10px 0;border-radius:50px;border:1px solid #cfd4da;background:#f7f8fa;cursor:pointer}
 .tel-pad button:disabled{opacity:.4;cursor:default}
@@ -892,7 +892,7 @@ async function repetirLlamada() {
   const auto = (document.querySelector("#tel-panel .tel-auto") || { checked: true }).checked;
   if (!SERVIDO) {   // se reabre el informe desde el analizador para poder escuchar
     try { await telPedir("/estado"); } catch (e) { TEL.sinServidor = true; return pintarTel(); }
-    location.href = `${LOCAL}/informe/${encodeURIComponent(decodeURIComponent(location.pathname.split("/").pop()))}#llamar=${encodeURIComponent(n.trim())}&auto=${auto ? 1 : 0}`;
+    location.href = `${LOCAL}/informe/${encodeURIComponent(decodeURIComponent(location.pathname.split("/").pop()))}#llamar=${encodeURIComponent(n.trim())}&auto=${auto ? 1 : 0}&d=${encodeURIComponent(JSON.stringify(TECLAS.map(t => t.d)))}`;
     return;
   }
   await iniciarAudio();   // el audio tiene que estar listo antes de que salga la llamada
@@ -900,6 +900,7 @@ async function repetirLlamada() {
 }
 if (SERVIDO && location.hash.startsWith("#llamar=")) {
   const q = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
+  try { JSON.parse(q.get("d") || "[]").forEach((v, i) => { if (TECLAS[i]) TECLAS[i].d = String(v); }); } catch (e) {}   // teclas editadas antes de reabrir
   setTimeout(async () => { abrirTel(true); await telConsultar(); const num = document.querySelector("#tel-panel .tel-num"), au = document.querySelector("#tel-panel .tel-auto");
     if (num) num.value = q.get("llamar"); if (au) au.checked = q.get("auto") !== "0"; repetirLlamada(); }, 300);
 }
@@ -919,6 +920,8 @@ function pintarTel() {
       else if (t === "cortar") telOrden("/cortar");
       else if (t === "siguiente") telOrden("/siguiente");
       else if (t === "tecla") telOrden("/tecla", { d: b.dataset.v });
+      else if (t === "editar") { const k = TECLAS[+b.dataset.i], v = k && prompt("Nuevo valor para marcar:", k.d);
+        if (v != null && v.replace(/[^0-9*#]/g, "")) { k.d = v.replace(/[^0-9*#]/g, ""); pintarTel(); } }
       else if (t === "analizar") telOrden("/analizar");
       else if (t === "atendieron") telOrden("/atendieron");
       else if (t === "copiar") { copiarTexto(NUM_LLAMADO); avisarTel("Número copiado"); }
@@ -939,7 +942,8 @@ function pintarTel() {
       <button class="tel-b" data-t="reintentar">Reintentar</button>${NUM_LLAMADO ? `<button class="tel-b sec" data-t="copiar">Copiar ${esc(NUM_LLAMADO)}</button>` : ""}`;
     return;
   }
-  const teclas = enCurso || e.fase === "terminada" ? e.teclas || [] : TECLAS.map(t => ({ ...t, estado: "pendiente" }));
+  let teclas = enCurso || e.fase === "terminada" ? e.teclas || [] : TECLAS.map(t => ({ ...t, estado: "pendiente" }));
+  if (!enCurso) teclas = teclas.map((t, i) => TECLAS[i] ? { ...t, d: TECLAS[i].d } : t);   // muestra lo editado con el lápiz
   const prox = teclas.find(t => t.estado === "pendiente");
   const dur = e.t0 ? fmtT(Math.max(0, e.ahora - e.t0)) : "";
   const estados = { libre: "Lista para llamar", login: "Conectando…", llamando: "Llamando…", en_curso: "En curso " + dur, terminada: "Terminó", error: "No se pudo" };
@@ -954,7 +958,7 @@ function pintarTel() {
     ${teclas.length ? `<button class="tel-b prox" data-t="siguiente" ${e.fase === "en_curso" && prox ? "" : "disabled"}>
         Ingresá el próximo número${prox ? `: <b>${esc(prox.d)}</b>` : ""}
         ${prox && e.fase === "en_curso" && prox.en !== undefined ? `<small>se marca sola en ${Math.ceil(prox.en)} s</small>` : ""}</button>` : `<p class="tel-msg">La llamada original no tiene teclas marcadas.</p>`}
-    <ol class="tel-lista">${teclas.map(t => `<li class="${t === prox ? "prox" : t.estado}"><span class="d">${esc(t.d)}</span><span class="q">${t.estado === "enviada" ? "✓ " : ""}${esc(t.pidio || "")}</span><span class="s">${fmtT(t.t / 1000)}</span></li>`).join("")}</ol>
+    <ol class="tel-lista">${teclas.map((t, i) => `<li class="${t === prox ? "prox" : t.estado}"><span class="d">${esc(t.d)}</span><span class="q">${t.estado === "enviada" ? "✓ " : ""}${esc(t.pidio || "")}</span><span class="s">${fmtT(t.t / 1000)}</span>${!enCurso && TECLAS[i] ? `<button class="ed" data-t="editar" data-i="${i}" aria-label="Cambiar ${esc(t.d)}" title="Cambiar lo que se marca">✎</button>` : ""}</li>`).join("")}</ol>
     <div class="tel-pad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map(d => `<button data-t="tecla" data-v="${d}" ${e.fase === "en_curso" ? "" : "disabled"}>${d}</button>`).join("")}</div>
     <p class="tel-audio a-${AUDIO.estado}">🎧 ${{archivo: "El audio se escucha acá: al llamar, el informe se reabre desde el analizador.", apagado: "El audio se escucha acá cuando llames.", conectando: "Conectando el audio…", listo: "Audio listo en esta página.", en_llamada: "Escuchando la llamada acá.", error: "Sin audio acá."}[AUDIO.estado]}${AUDIO.msg ? `<small>${esc(AUDIO.msg)}</small>` : ""}</p>
     ${(e.log || []).length ? `<pre class="tel-log">${esc(e.log.slice(-8).join("\n"))}</pre>` : ""}`;
