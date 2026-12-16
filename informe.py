@@ -84,6 +84,7 @@ body.con-tel #tel-panel{display:flex}
 .tel-b{font:inherit;font-size:15px;padding:10px 14px;border-radius:10px;border:1px solid #cfd4da;background:#fff;cursor:pointer}
 .tel-b.verde{background:#b5e61d;border-color:#3aa63a;font-weight:700}.tel-b.rojo{background:#c62828;border-color:#c62828;color:#fff;font-weight:700}
 .tel-b.prox{background:#1f2633;color:#fff;border-color:#1f2633;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tel-dos{display:grid;grid-template-columns:2fr 1fr;gap:8px}.tel-b.pausa{font-weight:700}.tel-b.pausa.frenado{background:#fff3cd;border-color:#e0a800}
 .tel-b.prox b{font-size:20px}.tel-b.prox small{opacity:.7;font-size:12px}
 .tel-b:disabled{opacity:.45;cursor:default}
 .tel-b.cargando{opacity:.8}.spin{display:inline-block;width:14px;height:14px;margin-right:8px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;animation:gira .8s linear infinite}@keyframes gira{to{transform:rotate(360deg)}}
@@ -926,6 +927,7 @@ function pintarTel() {
       else if (t === "llamar") repetirLlamada();
       else if (t === "cortar") telOrden("/cortar");
       else if (t === "siguiente") telOrden("/siguiente");
+      else if (t === "pausa") { const auto = !(TEL.est && TEL.est.auto); const c = caja.querySelector(".tel-auto"); if (c) c.checked = auto; telOrden("/auto", { auto }); }
       else if (t === "tecla") telOrden("/tecla", { d: b.dataset.v });
       else if (t === "editar") { const k = TECLAS[+b.dataset.i], v = k && prompt("Nuevo valor para marcar:", k.d);
         if (v != null && v.replace(/[^0-9*#]/g, "")) { k.d = v.replace(/[^0-9*#]/g, ""); pintarTel(); } }
@@ -962,9 +964,10 @@ function pintarTel() {
     ${enCurso ? `<button class="tel-b rojo" data-t="cortar">Cortar</button>` : TEL.cargando ? `<button class="tel-b verde cargando" disabled><span class="spin" aria-hidden="true"></span>Cargando… <span class="pct">${Math.floor(TEL.pct || 0)}%</span></button>` : `<button class="tel-b verde" data-t="llamar">${e.fase === "libre" ? "Llamar" : "↻ Volver a llamar"}</button>`}
     ${e.fase === "terminada" && e.conv ? `<button class="tel-b sec" data-t="analizar">Analizar esta llamada</button>` : ""}
     <label class="tel-sw"><input type="checkbox" class="tel-auto" ${autoActual ? "checked" : ""}> Marcar solas con los tiempos originales</label>
-    ${teclas.length ? `<button class="tel-b prox" data-t="siguiente" ${e.fase === "en_curso" && prox ? "" : "disabled"}>
+    ${teclas.length ? `<div class="tel-dos"><button class="tel-b prox" data-t="siguiente" ${e.fase === "en_curso" && prox ? "" : "disabled"}>
         Ingresá el próximo número${prox ? `: <b>${esc(prox.d)}</b>` : ""}
-        ${prox && e.fase === "en_curso" && prox.en !== undefined ? `<small>se marca sola en ${Math.ceil(prox.en)} s</small>` : ""}</button>` : `<p class="tel-msg">La llamada original no tiene teclas marcadas.</p>`}
+        ${prox && e.fase === "en_curso" && prox.en !== undefined ? `<small>se marca sola en ${Math.ceil(prox.en)} s</small>` : ""}</button>
+        <button class="tel-b pausa ${e.auto === false ? "frenado" : ""}" data-t="pausa" ${e.fase === "en_curso" && prox ? "" : "disabled"} title="Frena o retoma el marcado automático">${e.auto === false ? "▶ Seguir" : "⏸ Frenar"}</button></div>` : `<p class="tel-msg">La llamada original no tiene teclas marcadas.</p>`}
     <ol class="tel-lista">${teclas.map((t, i) => `<li class="${t === prox ? "prox" : t.estado}"><span class="d">${esc(t.d)}</span><span class="q">${t.estado === "enviada" ? "✓ " : ""}${esc(t.pidio || "")}</span><span class="s">${fmtT(t.t / 1000)}</span>${!enCurso && TECLAS[i] ? `<button class="ed" data-t="editar" data-i="${i}" aria-label="Cambiar ${esc(t.d)}" title="Cambiar lo que se marca">✎</button>` : ""}</li>`).join("")}</ol>
     <div class="tel-pad">${["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"].map(d => `<button data-t="tecla" data-v="${d}" ${e.fase === "en_curso" ? "" : "disabled"}>${d}</button>`).join("")}</div>
     <p class="tel-audio a-${AUDIO.estado}">🎧 ${{archivo: "El audio se escucha acá: al llamar, el informe se reabre desde el analizador.", apagado: "El audio se escucha acá cuando llames.", conectando: "Conectando el audio…", listo: "Audio listo en esta página.", en_llamada: "Escuchando la llamada acá.", error: "Sin audio acá."}[AUDIO.estado]}${AUDIO.msg ? `<small>${esc(AUDIO.msg)}</small>` : ""}</p>
