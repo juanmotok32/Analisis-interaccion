@@ -890,7 +890,9 @@ async function iniciarAudio() {
 async function repetirLlamada() {
   const n = (document.querySelector("#tel-panel .tel-num") || {}).value || NUM_LLAMADO;
   if (!n) return avisarTel("Poné el número al que querés llamar.");
-  TEL.cargando = true; pintarTel();
+  TEL.cargando = true; TEL.pct = 0; pintarTel();
+  // shortcut: % estimado por tiempo (Genesys no informa avance); sube rápido y frena antes de 95 hasta que sale la llamada
+  const reloj = setInterval(() => { TEL.pct += (95 - TEL.pct) * 0.06; const x = document.querySelector("#tel-panel .pct"); if (x) x.textContent = Math.floor(TEL.pct) + "%"; }, 200);
   try {
   const auto = (document.querySelector("#tel-panel .tel-auto") || { checked: true }).checked;
   if (!SERVIDO) {   // se reabre el informe desde el analizador para poder escuchar
@@ -899,8 +901,9 @@ async function repetirLlamada() {
     return;
   }
   await iniciarAudio();   // el audio tiene que estar listo antes de que salga la llamada
+  TEL.pct = Math.max(TEL.pct, 80);
   await telOrden("/repetir", { numero: n.trim(), teclas: TECLAS, auto });
-  } finally { TEL.cargando = false; pintarTel(); }
+  } finally { clearInterval(reloj); TEL.cargando = false; pintarTel(); }
 }
 if (SERVIDO && location.hash.startsWith("#llamar=")) {
   const q = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
@@ -956,7 +959,7 @@ function pintarTel() {
     <div class="tel-estado f-${e.fase}"><i></i>${esc(estados[e.fase] || e.fase)}</div>
     ${e.msg && !["en_curso"].includes(e.fase) && e.fase !== "libre" ? `<p class="tel-msg ${e.fase === "error" ? "err" : ""}">${esc(e.msg)}</p>` : ""}
     ${e.fase === "llamando" ? `<button class="tel-b sec" data-t="atendieron" title="Si ya escuchás el IVR y el panel sigue en Llamando…">Ya atendieron: empezar a marcar</button>` : ""}
-    ${enCurso ? `<button class="tel-b rojo" data-t="cortar">Cortar</button>` : TEL.cargando ? `<button class="tel-b verde cargando" disabled><span class="spin" aria-hidden="true"></span>Cargando…</button>` : `<button class="tel-b verde" data-t="llamar">${e.fase === "libre" ? "Llamar" : "↻ Volver a llamar"}</button>`}
+    ${enCurso ? `<button class="tel-b rojo" data-t="cortar">Cortar</button>` : TEL.cargando ? `<button class="tel-b verde cargando" disabled><span class="spin" aria-hidden="true"></span>Cargando… <span class="pct">${Math.floor(TEL.pct || 0)}%</span></button>` : `<button class="tel-b verde" data-t="llamar">${e.fase === "libre" ? "Llamar" : "↻ Volver a llamar"}</button>`}
     ${e.fase === "terminada" && e.conv ? `<button class="tel-b sec" data-t="analizar">Analizar esta llamada</button>` : ""}
     <label class="tel-sw"><input type="checkbox" class="tel-auto" ${autoActual ? "checked" : ""}> Marcar solas con los tiempos originales</label>
     ${teclas.length ? `<button class="tel-b prox" data-t="siguiente" ${e.fase === "en_curso" && prox ? "" : "disabled"}>
