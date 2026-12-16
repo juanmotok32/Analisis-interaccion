@@ -828,7 +828,7 @@ const EX = __EXTRAS__ || {};
 const NUM_LLAMADO = (() => { if (L.numero_llamado) return String(L.numero_llamado).replace(/^tel:/, "");
   for (const pp of (EX.detalle && EX.detalle.participants) || []) for (const se of pp.sessions || []) if (se.mediaType === "voice" && se.dnis) return String(se.dnis).replace(/^tel:/, "").split(";")[0];
   return ""; })();
-const LOCAL = "http://127.0.0.1:8765";
+const LOCAL = "http://localhost:8765";   // mismo origen que la redirect URI del OAuth: Genesys solo acepta llamadas del navegador desde ese origen (CORS)
 const TECLAS = P.filter(p => p.tipo === "tecla" && p.valor).map(p => ({ t: Math.max(0, p.ms - F[0].ini_ms), d: p.valor, pidio: audTxt(p.pidio).slice(0, 200) }));
 const TEL = { abierto: false, timer: 0, est: null, sinServidor: false };
 function copiarTexto(t) { const viejo = () => { const x = document.createElement("textarea"); x.value = t; document.body.appendChild(x); x.select(); document.execCommand("copy"); x.remove(); };
