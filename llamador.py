@@ -150,6 +150,9 @@ class Llamador:
             if fase in ("login", "llamando", "en_curso"):
                 return False, "Ya hay una llamada de prueba en curso."
             numero = str(pedido.get("numero") or "").strip()
+            ani = str(pedido.get("ani") or "").strip()   # número desde el que sale la llamada (vacío: el de Genesys)
+            if ani and not all(c in "+0123456789 -()" for c in ani):
+                return False, "El número de origen no es válido."
             if not numero:
                 return False, "Falta el número."
             try:
@@ -160,7 +163,7 @@ class Llamador:
             while not self._ordenes.empty():
                 self._ordenes.get_nowait()
             with self._lock:
-                self.est = {"fase": "login", "numero": numero, "teclas": teclas, "auto": bool(pedido.get("auto", True)),
+                self.est = {"fase": "login", "numero": numero, "ani": ani, "teclas": teclas, "auto": bool(pedido.get("auto", True)),
                         "conv": None, "t0": None, "msg": "Conectando con Genesys…", "log": []}
             threading.Thread(target=self._repetir, daemon=True).start()
             return True, ""
@@ -286,7 +289,11 @@ class Llamador:
                     raise
                 g.token, _ = self.token_usuario(forzar=True)        # el token guardado venció antes de tiempo
                 yo = g._http("GET", f"{g.api}/api/v2/users/me")["id"]
-            conv = g._http("POST", f"{g.api}/api/v2/conversations/calls", {"phoneNumber": numero})["id"]
+            pedido = {"phoneNumber": numero}
+            if self.est.get("ani"):
+                pedido["callerId"] = self.est["ani"]
+                self.log(f"Saliendo como {self.est['ani']}")
+            conv = g._http("POST", f"{g.api}/api/v2/conversations/calls", pedido)["id"]
             self._poner(fase="llamando", conv=conv, msg="Llamando…")
             self.log(f"Llamando… conversación {conv}")
             limite, consulta, t_ref, cortar, ultimo = time.time() + 90, 0, 0, False, ""

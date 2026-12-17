@@ -76,7 +76,7 @@ body.con-tel #tel-panel{display:flex}
 #tel-panel header button{border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:#5b6070}
 .tel-cuerpo{padding:16px 18px;overflow:auto;display:flex;flex-direction:column;gap:12px}.tel-cuerpo>*{flex-shrink:0}
 .tel-lab{display:flex;flex-direction:column;gap:4px;font-size:12px;color:#5b6070}
-.tel-num{font:inherit;font-size:16px;padding:8px 10px;border:1px solid #cfd4da;border-radius:8px}
+.tel-num,.tel-ani{font:inherit;font-size:16px;padding:8px 10px;border:1px solid #cfd4da;border-radius:8px}
 .tel-estado{display:flex;align-items:center;gap:8px;font-weight:700}
 .tel-estado i{width:10px;height:10px;border-radius:50%;background:#9aa1ad}
 .tel-estado.f-en_curso i{background:#2e9d4a}.tel-estado.f-llamando i,.tel-estado.f-login i{background:#e0a100}.tel-estado.f-error i{background:#c62828}
@@ -992,6 +992,10 @@ async function iniciarAudio() {
     return true;
   } catch (e) { pintar("error", "No se pudo conectar el audio (" + (e.message || e) + "). La llamada sale igual: escuchala en Genesys."); return false; }
 }
+// número desde el que sale la llamada (callerId); se recuerda en este navegador
+function aniActual() { const x = document.querySelector("#tel-panel .tel-ani"); return (x ? x.value : leerAni()).trim(); }
+function leerAni() { try { return localStorage.getItem("tel-ani") || ""; } catch (e) { return ""; } }
+function guardarAni(v) { try { localStorage.setItem("tel-ani", v); } catch (e) {} }
 async function repetirLlamada() {
   const n = (document.querySelector("#tel-panel .tel-num") || {}).value || NUM_LLAMADO;
   if (!n) return avisarTel("Poné el número al que querés llamar.");
@@ -1002,19 +1006,21 @@ async function repetirLlamada() {
   const auto = (document.querySelector("#tel-panel .tel-auto") || { checked: true }).checked;
   if (!SERVIDO) {   // se reabre el informe desde el analizador para poder escuchar
     try { await telPedir("/estado"); } catch (e) { TEL.sinServidor = true; return pintarTel(); }
-    location.href = `${LOCAL}/informe/${encodeURIComponent(decodeURIComponent(location.pathname.split("/").pop()))}#llamar=${encodeURIComponent(n.trim())}&auto=${auto ? 1 : 0}&d=${encodeURIComponent(JSON.stringify(TECLAS.map(t => t.d)))}`;
+    location.href = `${LOCAL}/informe/${encodeURIComponent(decodeURIComponent(location.pathname.split("/").pop()))}#llamar=${encodeURIComponent(n.trim())}&auto=${auto ? 1 : 0}&ani=${encodeURIComponent(aniActual())}&d=${encodeURIComponent(JSON.stringify(TECLAS.map(t => t.d)))}`;
     return;
   }
   await iniciarAudio();   // el audio tiene que estar listo antes de que salga la llamada
   TEL.pct = Math.max(TEL.pct, 80);
-  await telOrden("/repetir", { numero: n.trim(), teclas: TECLAS, auto });
+  await telOrden("/repetir", { numero: n.trim(), ani: aniActual(), teclas: TECLAS, auto });
   } finally { clearInterval(reloj); TEL.cargando = false; pintarTel(); }
 }
 if (SERVIDO && location.hash.startsWith("#llamar=")) {
   const q = new URLSearchParams(location.hash.slice(1)); history.replaceState(null, "", location.pathname);
   try { JSON.parse(q.get("d") || "[]").forEach((v, i) => { if (TECLAS[i]) TECLAS[i].d = String(v); }); } catch (e) {}   // teclas editadas antes de reabrir
   setTimeout(async () => { abrirTel(true); await telConsultar(); const num = document.querySelector("#tel-panel .tel-num"), au = document.querySelector("#tel-panel .tel-auto");
-    if (num) num.value = q.get("llamar"); if (au) au.checked = q.get("auto") !== "0"; repetirLlamada(); }, 300);
+    if (num) num.value = q.get("llamar"); if (au) au.checked = q.get("auto") !== "0";
+    if (q.get("ani") !== null) { guardarAni(q.get("ani")); const an = document.querySelector("#tel-panel .tel-ani"); if (an) an.value = q.get("ani"); }
+    repetirLlamada(); }, 300);
 }
 function pintarTel() {
   let caja = document.getElementById("tel-panel");
@@ -1042,13 +1048,14 @@ function pintarTel() {
     };
     caja.addEventListener("pointerdown", accion);
     caja.addEventListener("click", accion);
+    caja.addEventListener("input", e => { if (e.target.classList.contains("tel-ani")) guardarAni(e.target.value.trim()); });
     caja.addEventListener("change", e => { if (e.target.classList.contains("tel-auto") && TEL.est && TEL.est.fase === "en_curso") telOrden("/auto", { auto: e.target.checked }); });
     caja.innerHTML = `<header><b>📞 Llamadas</b><button data-t="cerrar" aria-label="Cerrar">×</button></header><div class="tel-cuerpo"></div>`;
   }
   const cu = caja.querySelector(".tel-cuerpo"), e = TEL.est || { fase: "libre" }, enCurso = ["login", "llamando", "en_curso"].includes(e.fase);
-  if (document.activeElement && document.activeElement.classList.contains("tel-num") && cu.dataset.fase === e.fase && !TEL.sinServidor) return;   // no cortar lo que está escribiendo
+  if (document.activeElement && document.activeElement.matches(".tel-num,.tel-ani") && cu.dataset.fase === e.fase && !TEL.sinServidor) return;   // no cortar lo que está escribiendo
   cu.dataset.fase = e.fase;
-  const numActual = (cu.querySelector(".tel-num") || {}).value;
+  const numActual = (cu.querySelector(".tel-num") || {}).value, aniAct = (cu.querySelector(".tel-ani") || {}).value;
   const autoActual = cu.querySelector(".tel-auto") ? cu.querySelector(".tel-auto").checked : e.auto !== false;
   if (TEL.sinServidor) {
     cu.innerHTML = `<p class="tel-msg err">El analizador no está abierto. Abrí <b>ejecutar.bat</b> y tocá «Reintentar».</p>
@@ -1062,6 +1069,7 @@ function pintarTel() {
   const estados = { libre: "Lista para llamar", login: "Conectando…", llamando: "Llamando…", en_curso: "En curso " + dur, terminada: "Terminó", error: "No se pudo" };
   cu.innerHTML = `
     <label class="tel-lab">Número<input class="tel-num" ${enCurso ? "disabled" : ""} value="${esc(enCurso ? e.numero : (numActual !== undefined ? numActual : NUM_LLAMADO))}" placeholder="+54…"></label>
+    <label class="tel-lab">Llamar desde (ANI)<input class="tel-ani" ${enCurso ? "disabled" : ""} value="${esc(enCurso ? (e.ani || "") : (aniAct !== undefined ? aniAct : leerAni()))}" placeholder="Vacío: el número de tu usuario en Genesys"></label>
     <div class="tel-estado f-${e.fase}"><i></i>${esc(estados[e.fase] || e.fase)}</div>
     ${e.msg && !["en_curso"].includes(e.fase) && e.fase !== "libre" ? `<p class="tel-msg ${e.fase === "error" ? "err" : ""}">${esc(e.msg)}</p>` : ""}
     ${e.fase === "llamando" ? `<button class="tel-b sec" data-t="atendieron" title="Si ya escuchás el IVR y el panel sigue en Llamando…">Ya atendieron: empezar a marcar</button>` : ""}
