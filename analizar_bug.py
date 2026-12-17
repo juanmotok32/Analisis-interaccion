@@ -24,6 +24,7 @@ import genesys  # noqa: E402
 import informe  # noqa: E402
 import llamador  # noqa: E402
 import guia_permisos  # noqa: E402
+import actualizar  # noqa: E402
 import modelo  # noqa: E402
 import perfiles  # noqa: E402
 
@@ -430,6 +431,7 @@ class App:
         global LLAMADOR
         LLAMADOR = llamador.Llamador(leer_config, self.log, TOKEN, analizar=self.analizar_externo, carpeta_informes=CARPETA_INFORMES)
         LLAMADOR.iniciar()   # para «Repetir llamada» del informe y el login con tu usuario
+        root.after(1500, lambda: actualizar.revisar(root, CARPETA, self.log))   # ¿hay versión nueva en GitHub?
         self.mostrar_cliente()
         if not leer_config().get("client_id"):
             root.after(300, self.pedir_credenciales)

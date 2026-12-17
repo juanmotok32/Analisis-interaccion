@@ -132,9 +132,13 @@ class Llamador:
                 ok, error = dueño.orden(self.path, pedido)
                 self._resp(200 if ok else 409, {"ok": ok, "error": error})
 
-        try:
-            srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), H)
-        except OSError:
+        for intento in range(6):   # al reiniciar tras actualizar, el proceso anterior puede tardar en soltar el puerto
+            try:
+                srv = ThreadingHTTPServer(("127.0.0.1", PUERTO), H)
+                break
+            except OSError:
+                time.sleep(0.5)
+        else:
             self.log(f"⚠ No pude abrir el puerto {PUERTO}: «Repetir llamada» no va a funcionar (¿hay otro analizador abierto?).", "err")
             return
         threading.Thread(target=srv.serve_forever, daemon=True).start()
