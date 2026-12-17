@@ -42,7 +42,7 @@ def preguntar(root, carpeta, nuevos, log):
     v.resizable(False, False)
     v.transient(root)
     tk.Label(v, text="Hay una nueva versión disponible", font=("Segoe UI", 13, "bold"), bg="#f4f5f9", fg="#1e1b4b").pack(anchor="w")
-    tk.Label(v, text="Cambios:\n" + "\n".join("• " + n for n in nuevos[:8]) + (f"\n… y {len(nuevos) - 8} más" if len(nuevos) > 8 else ""),
+    tk.Label(v, text="Cambios:\n" + "\n".join("• " + " ".join(n.split()[:8]) + ("…" if len(n.split()) > 8 else "") for n in nuevos[:8]) + (f"\n… y {len(nuevos) - 8} más" if len(nuevos) > 8 else ""),
              justify="left", wraplength=480, font=("Segoe UI", 9), bg="#f4f5f9", fg="#3d4250").pack(anchor="w", pady=(8, 14))
     fila = tk.Frame(v, bg="#f4f5f9")
     fila.pack(anchor="e")
