@@ -92,8 +92,14 @@ class Llamador:
                 if u.path == "/callback":
                     q = urllib.parse.parse_qs(u.query)
                     dueño._codigos.put((q.get("code") or [""])[0] or ("error:" + (q.get("error_description") or q.get("error") or ["?"])[0]))
-                    return self._resp(200, "<meta charset=utf-8><body style='font:16px sans-serif;padding:40px'>"
+                    return self._resp(200, "<meta charset=utf-8><link rel=icon href='/favicon.ico?v=2'><title>Analizador de conversaciones</title>"
+                                           "<body style='font:16px sans-serif;padding:40px'>"
                                            "Listo, ya podés cerrar esta pestaña y volver al informe.", "text/html")
+                if u.path == "/favicon.ico":   # logo de la empresa (logo.png/.ico/.svg en la carpeta del analizador)
+                    logo = next((x for x in (Path(__file__).resolve().parent / f"logo{e}" for e in (".ico", ".png", ".svg")) if x.is_file()), None)
+                    if not logo:
+                        return self._resp(404, {"ok": False})
+                    return self._archivo(logo.read_bytes(), {".ico": "image/x-icon", ".png": "image/png", ".svg": "image/svg+xml"}[logo.suffix])
                 if u.path == "/estado":
                     return self._resp(200, dueño.estado())
                 local = self.headers.get("Host") in (f"127.0.0.1:{PUERTO}", f"localhost:{PUERTO}")

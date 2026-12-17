@@ -40,7 +40,7 @@ def generar(modelo, textos_prompts, link_original, region, visios=None, extras=N
 
 PLANTILLA = r"""<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Recorrido __TITULO__</title>
+<link rel="icon" href="/favicon.ico?v=2"><title>Recorrido __TITULO__</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
