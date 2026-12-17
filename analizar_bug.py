@@ -627,6 +627,16 @@ class App:
 
 
 if __name__ == "__main__":
+    if sys.platform == "win32":   # sin esto la barra de tareas muestra el ícono de Python
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Interaxa.AnalizadorConversaciones")
+        except (AttributeError, OSError):
+            pass
     root = tk.Tk()
+    try:
+        root.iconbitmap(default=str(CARPETA / "logo.ico"))   # default: también para la ventana de Clientes
+    except tk.TclError:
+        pass
     App(root)
     root.mainloop()
