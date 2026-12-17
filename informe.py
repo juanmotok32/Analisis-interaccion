@@ -324,7 +324,7 @@ body.guia-on #guia-bar{display:flex}
     <input id="q" type="search" placeholder="Buscar en toda la llamada (Ctrl+F): tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
     <div class="resultados" id="res"></div>
   </div>
-  <div class="acciones"><button id="guia" aria-pressed="false" title="Explica qué es cada parte del informe">📖 Guía</button><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><button id="tel" aria-pressed="false" title="Panel para llamar y marcar las teclas">📞 Llamadas</button><button id="repetir" class="rep" hidden>↻ Repetir llamada</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
+  <div class="acciones"><button id="guia" aria-pressed="false" title="Explica qué es cada parte del informe">📖 Guía</button><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><button id="tel" aria-pressed="false" title="Panel para llamar y marcar las teclas">📞 Llamadas</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
 </div>
 <section class="aud" id="audio"></section>
 <div id="raiz"></div>
@@ -858,8 +858,7 @@ const BLOQUES = [
   ["#guia", "Guía", () => "Este modo. Tocá cualquier bloque para ver qué es, o «Recorrer bloque por bloque». Para salir: <b>Esc</b> o «Salir»."],
   ['[data-a="vcargar"]', "Cargar Visio (PDF)", () => "Cargás el diagrama del flujo exportado de Visio en PDF. El informe lo muestra en la pestaña <b>Visio</b> y marca en verde el camino que siguió esta conversación (incluidos los rombos de decisión). Zoom con Ctrl+rueda o Ctrl + / −."],
   ["#copiar", "Copiar resumen", () => "Copia un resumen en texto (flujos, teclas, resultado, problemas) para pegarlo en un ticket, mail o chat."],
-  ["#tel", "Llamadas", () => "Abre el panel de llamadas a la derecha: llamar al mismo número desde tu teléfono de Genesys, escuchar la llamada acá, marcar las teclas solas con los tiempos originales o una por una, cortar y analizar la nueva llamada. Necesita el analizador abierto."],
-  ["#repetir", "Repetir llamada", () => "Vuelve a llamar al número al que entró esta llamada y marca las mismas teclas con los mismos tiempos, para reproducir el caso con los flujos actuales."],
+  ["#tel", "Llamadas", () => "Abre el panel de llamadas a la derecha. «Llamar» vuelve a llamar al número de esta llamada desde tu teléfono de Genesys y marca las mismas teclas con los mismos tiempos (si destildás «Marcar solas», avanzás vos con «Ingresá el próximo número»). Se escucha en el informe; también tiene teclado, Cortar y «Analizar esta llamada». Necesita el analizador abierto."],
   ["#genesys", "Abrir en Genesys", () => "Abre esta misma interacción en Genesys Cloud (la pantalla de la interacción en Analytics)."],
   ["#audio .msj-caja > section:first-child", "Conversación", () => "La transcripción del chat, en orden: <b>verde</b> lo que escribió el cliente, <b>violeta</b> lo que mandó el bot, y si hubo agente, sus mensajes. «(adjunto)» es una imagen, archivo o menú desplegable. Sale de la transcripción que guarda Genesys de la conversación de mensajes."],
   ["#audio .msj-caja > section:nth-child(2)", "Recorrido del bot", () => "La traza que deja el propio bot: cada vez que el cliente pasa por una opción del menú, el flujo guarda un dato del participante <code>IVR-REPORT|flujo|paso|fecha = código</code>. Acá se ordenan por hora: hora, código de la opción (O, A, A.1.1…) y flujo · número de paso. Si el paso vuelve a 1, el bot arrancó de nuevo el menú. El significado de cada código lo define quien armó el bot."],
@@ -1079,8 +1078,6 @@ function pintarTel() {
     ${(e.log || []).length ? `<pre class="tel-log">${esc(e.log.slice(-8).join("\n"))}</pre>` : ""}`;
 }
 document.getElementById("tel").addEventListener("click", () => abrirTel(!TEL.abierto));
-if (EX.tipo !== "WhatsApp" && NUM_LLAMADO) { const r = document.getElementById("repetir"); r.hidden = false; r.title = `Vuelve a llamar a ${NUM_LLAMADO} y marca las mismas teclas`;
-  r.addEventListener("click", async () => { abrirTel(true); await telConsultar(); if (!TEL.sinServidor && !(TEL.est && ["login", "llamando", "en_curso"].includes(TEL.est.fase))) repetirLlamada(); }); }
 const fmtT = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 const fechaLarga = iso => iso ? new Date(iso).toLocaleString("es-AR", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit"}) : "None";
 
