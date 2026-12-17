@@ -223,7 +223,7 @@ class Genesys:
 
     # ----------------------------------------------------------- Grabación
     def grabacion(self, conversation_id, espera_max=120):
-        """Primera grabación de la llamada en MP3: (metadatos, bytes del audio).
+        """Primera grabación de la llamada en MP3: (metadatos, [bytes de cada canal]).
         Necesita Recording > Recording > View. Genesys a veces tiene que convertirla: se espera."""
         url = f"{self.api}/api/v2/conversations/{conversation_id}/recordings?formatId=MP3&maxWaitMs=5000"
         inicio = time.time()
@@ -244,14 +244,18 @@ class Genesys:
             raise ErrorGenesys("La conversación no tiene grabación de audio ni transcripción.")
         rec = sorted(audios, key=lambda r: r.get("startTime") or "")[0]
         uris = rec.get("mediaUris") or {}
-        media = next((m for m in uris.values() if isinstance(m, dict) and m.get("mediaUri")), None)
-        if not media:
+        # grabación en dos canales: "0" y "1" son dos archivos (cliente / IVR-agente); "S" es uno solo estéreo
+        medias = [uris[k] for k in sorted(uris) if isinstance(uris[k], dict) and uris[k].get("mediaUri")]
+        if not medias:
             estado_arch = rec.get("fileState") or "?"
             raise ErrorGenesys(f"La grabación no se puede descargar (estado: {estado_arch}).")
-        try:   # la URL viene pre-firmada; si no, se prueba con el token
-            audio = self._http("GET", media["mediaUri"], con_token=False, crudo=True)
-        except ErrorGenesys:
-            audio = self._http("GET", media["mediaUri"], crudo=True)
+        media = medias[0]
+        audio = []
+        for m in medias:
+            try:   # la URL viene pre-firmada; si no, se prueba con el token
+                audio.append(self._http("GET", m["mediaUri"], con_token=False, crudo=True))
+            except ErrorGenesys:
+                audio.append(self._http("GET", m["mediaUri"], crudo=True))
         meta = {k: rec.get(k) for k in ("id", "startTime", "endTime", "originalRecordingStartTime", "fileState", "archiveDate",
                                          "archiveMedium", "deleteDate", "exportDate", "exportedDate", "creationTime",
                                          "recordingFileRole", "recordingErrorStatus", "outputDurationMs", "outputSizeInBytes", "path")}

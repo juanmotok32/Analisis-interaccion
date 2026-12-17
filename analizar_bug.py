@@ -288,9 +288,9 @@ def buscar_grabacion(g, conv, log):
             extras["transcripcion"] = meta["transcripcion"]
             log(f"   Transcripción ✓  {len(meta['transcripcion'])} mensajes", "ok")
         else:
-            meta["b64"] = base64.b64encode(audio).decode("ascii")
+            meta["b64"] = "|".join(base64.b64encode(a).decode("ascii") for a in audio)   # un MP3 por canal
             extras["grabacion"] = meta
-            log(f"   Grabación ✓  {len(audio) / 1024 / 1024:.1f} MB", "ok")
+            log(f"   Grabación ✓  {sum(map(len, audio)) / 1024 / 1024:.1f} MB" + (f" ({len(audio)} canales)" if len(audio) > 1 else ""), "ok")
     except genesys.ErrorGenesys as e:
         extras["grabacion_error"] = str(e).splitlines()[0]
         log(f"   Sin grabación: {extras['grabacion_error']}", "err")

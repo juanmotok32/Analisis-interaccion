@@ -1117,8 +1117,9 @@ function panelMensaje() {
     caja.innerHTML = `<div class="aud-in"><div class="aud-vacio">Sin grabación: ${esc(motivo)}.</div></div>`;
     return;
   }
-  const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], {type: "audio/mpeg"}));
+  // un MP3 por canal (cliente | IVR o agente): se mezclan en el navegador para escuchar las dos partes
+  const pistas = b64.split("|").map(x => Uint8Array.from(atob(x), c => c.charCodeAt(0)));
+  let url = URL.createObjectURL(new Blob([pistas[0]], {type: "audio/mpeg"}));
   const au = new Audio(url); au.preload = "auto";
   const t0 = Date.parse(G.startTime || G.originalRecordingStartTime || "") || F[0].ini_ms;
   let dur = (G.outputDurationMs || 0) / 1000 || (F[F.length - 1].fin_ms - t0) / 1000, picos = null;
@@ -1158,10 +1159,23 @@ function panelMensaje() {
   }
   async function calcularOnda() {
     try {
-      const ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 8000, 8000);
-      const buf = await ctx.decodeAudioData(bytes.buffer.slice(0));
-      dur = buf.duration || dur;
-      const canales = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i)), largo = buf.length, N = 1200, paso = Math.floor(largo / N) || 1, out = new Float32Array(N);
+      const SR = 16000, ctx = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, SR, SR);
+      const bufs = await Promise.all(pistas.map(p => ctx.decodeAudioData(p.buffer.slice(0))));
+      const canales = bufs.flatMap(b => Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i)));
+      const largo = Math.max(...canales.map(c => c.length)), N = 1200, paso = Math.floor(largo / N) || 1, out = new Float32Array(N);
+      dur = largo / SR || dur;
+      if (pistas.length > 1) {   // mezcla a un WAV mono y lo pone en el reproductor (y en «Bajar»)
+        const mez = new Int16Array(largo);
+        for (let j = 0; j < largo; j++) { let v = 0; for (const c of canales) v += c[j] || 0; mez[j] = Math.max(-1, Math.min(1, v)) * 32767; }
+        const cab = new DataView(new ArrayBuffer(44)), txt = (o, t) => [...t].forEach((ch, k) => cab.setUint8(o + k, ch.charCodeAt(0)));
+        txt(0, "RIFF"); cab.setUint32(4, 36 + largo * 2, true); txt(8, "WAVEfmt "); cab.setUint32(16, 16, true); cab.setUint16(20, 1, true);
+        cab.setUint16(22, 1, true); cab.setUint32(24, SR, true); cab.setUint32(28, SR * 2, true); cab.setUint16(32, 2, true);
+        cab.setUint16(34, 16, true); txt(36, "data"); cab.setUint32(40, largo * 2, true);
+        const t = au.currentTime, sonando = !au.paused;
+        url = URL.createObjectURL(new Blob([cab, mez], { type: "audio/wav" }));
+        au.src = url; au.currentTime = t; if (sonando) au.play();
+        const baj = caja.querySelector(".aud-lado a"); if (baj) { baj.href = url; baj.download = baj.download.replace(/\.mp3$/, ".wav"); }
+      }
       // cliente e IVR/agente vienen en canales distintos: se toma el pico de todos
       for (let i = 0; i < N; i++) { let m = 0; for (const datos of canales) for (let j = i * paso, k = Math.min(largo, j + paso); j < k; j += 4) { const a = Math.abs(datos[j]); if (a > m) m = a; } out[i] = m; }
       // se escala por el percentil 97 y no por el máximo: los clics de las pausas/transferencias aplastaban la voz
