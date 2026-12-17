@@ -1164,7 +1164,9 @@ function panelMensaje() {
       const canales = Array.from({ length: buf.numberOfChannels }, (_, i) => buf.getChannelData(i)), largo = buf.length, N = 1200, paso = Math.floor(largo / N) || 1, out = new Float32Array(N);
       // cliente e IVR/agente vienen en canales distintos: se toma el pico de todos
       for (let i = 0; i < N; i++) { let m = 0; for (const datos of canales) for (let j = i * paso, k = Math.min(largo, j + paso); j < k; j += 4) { const a = Math.abs(datos[j]); if (a > m) m = a; } out[i] = m; }
-      const mx = Math.max(...out) || 1; picos = Array.from(out, v => Math.pow(v / mx, .8));
+      // se escala por el percentil 97 y no por el máximo: los clics de las pausas/transferencias aplastaban la voz
+      const orden = Array.from(out).sort((x, y) => x - y), mx = orden[Math.floor(N * .97)] || orden[N - 1] || 1;
+      picos = Array.from(out, v => Math.pow(Math.min(1, v / mx), .8));
     } catch (e) {
       if (G.onda && G.onda.length) { const mx = Math.max(...G.onda.map(Math.abs)) || 1; picos = G.onda.map(v => Math.abs(v) / mx); }
     }
