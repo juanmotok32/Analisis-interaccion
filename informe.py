@@ -318,7 +318,7 @@ body.guia-on #guia-bar{display:flex}
 </style></head>
 <body>
 <div class="barra">
-  <div class="nom">Recorrido de la llamada<small id="sub"></small></div>
+  <div class="nom">Recorrido​‌‌​‌​​​​‌‌​​‌​‌​‌‌​​​‌‌​‌‌​‌​​​​‌‌​‌‌‌‌​​‌​​​​​​‌‌‌​​​​​‌‌​‌‌‌‌​‌‌‌​​‌​​​‌​​​​​​​‌‌​‌​​​​‌‌​​‌‌​​‌‌​​​​​​‌‌‌​​‌​​‌‌​‌​​​​‌‌‌​​​​​‌‌​​​​​​‌‌​​​​ de la llamada<small id="sub"></small></div>
   <div class="buscar">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
     <input id="q" type="search" placeholder="Buscar en toda la llamada (Ctrl+F): tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
