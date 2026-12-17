@@ -8,7 +8,7 @@ from tkinter import messagebox
 
 
 def _git(carpeta, *args, timeout=30):
-    r = subprocess.run(["git", "-C", str(carpeta), *args], capture_output=True, text=True, timeout=timeout,
+    r = subprocess.run(["git", "-C", str(carpeta), *args], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout,
                        env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},   # sin credenciales no se queda esperando
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if r.returncode:
