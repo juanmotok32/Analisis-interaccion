@@ -23,6 +23,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import genesys  # noqa: E402
 import informe  # noqa: E402
 import llamador  # noqa: E402
+import guia_permisos  # noqa: E402
 import modelo  # noqa: E402
 import perfiles  # noqa: E402
 
@@ -422,6 +423,9 @@ class App:
         self.b_clientes.pack(side="left")
         ttk.Button(abajo, text="📁  Abrir carpeta de informes", style="Abajo.TButton",
                    command=self.abrir_informes).pack(side="left", padx=(10, 0))
+        tk.Button(abajo, text="📖  Guía", font=("Segoe UI", 10, "bold"), bg="#2e9d4a", fg="#fff", activebackground="#257f3c",
+                  activeforeground="#fff", relief="flat", padx=16, pady=6, cursor="hand2",
+                  command=lambda: guia_permisos.abrir(self.root)).pack(side="left", padx=(10, 0))
 
         global LLAMADOR
         LLAMADOR = llamador.Llamador(leer_config, self.log, TOKEN, analizar=self.analizar_externo, carpeta_informes=CARPETA_INFORMES)
