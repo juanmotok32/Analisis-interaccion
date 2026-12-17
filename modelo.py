@@ -73,7 +73,7 @@ def construir(registros, conversation_id):
         if j.get("sin_datos"):
             lectura.append(f"{nombre}: sin datos de ejecución ({j['sin_datos']})")
         flujo = {
-            "i": fi, "nombre": nombre, "corto": re.sub(r"^UFC_AR_(INB_)?(MSV_)?", "", nombre),
+            "i": fi, "nombre": nombre, "tipo": fl.get("flowType") or inst.get("flowType") or "", "corto": re.sub(r"^UFC_AR_(INB_)?(MSV_)?", "", nombre),
             "version": fl.get("flowVersion"), "inicio": hora(fl.get("startDateTime")), "fin": hora(fl.get("endDateTime")),
             "ini_ms": ms(fl.get("startDateTime")), "fin_ms": ms(fl.get("endDateTime")),
             "nivel_log": (fl.get("executionInfo") or {}).get("logLevel"), "salida": "", "id": fl.get("executionId"),

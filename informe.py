@@ -100,6 +100,16 @@ body.con-tel #tel-panel{display:flex}
 .tel-nota{margin:0;font-size:12px;color:#8a8fa0}
 .tel-log{margin:0;font-size:11px;background:#11131c;color:#d1d5db;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:140px;overflow:auto}
 .acciones button[aria-pressed=true]{background:#1f2633;color:#fff;border-color:#1f2633}
+body.guia-on #raiz,body.guia-on #audio,body.guia-on .barra .buscar,body.guia-on .acciones,body.guia-on #tel-panel{cursor:help}
+.guia-foco:not(#tel-panel){position:relative;z-index:30}.guia-foco{outline:3px solid #6d28d9;outline-offset:3px;border-radius:10px;box-shadow:0 0 0 9999px rgba(17,19,28,.28)}
+#guia-caja{position:fixed;z-index:60;width:min(420px,calc(100vw - 24px));background:#fff;border:1px solid #d9dde6;border-radius:12px;box-shadow:0 14px 40px rgba(20,24,40,.25);padding:14px 16px;font-size:14px;line-height:1.5}
+#guia-caja small{color:#6b7085}#guia-caja h4{margin:2px 0 6px;font-size:16px}#guia-caja p{margin:0 0 12px}
+#guia-caja code{font-size:12px;background:#f1f3f7;padding:1px 4px;border-radius:4px}
+.guia-nav{display:flex;gap:8px}.guia-nav button{font:inherit;padding:6px 12px;border-radius:8px;border:1px solid #cfd4da;background:#fff;cursor:pointer}
+.guia-nav button.principal{background:#1f2633;color:#fff;border-color:#1f2633}.guia-nav button:disabled{opacity:.4;cursor:default}
+#guia-bar{display:none;position:fixed;z-index:61;left:50%;bottom:18px;transform:translateX(-50%);background:#1f2633;color:#fff;border-radius:12px;padding:8px 10px 8px 16px;align-items:center;gap:10px;font-size:14px;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+body.guia-on #guia-bar{display:flex}
+#guia-bar button{font:inherit;font-size:13px;padding:6px 12px;border-radius:8px;border:0;background:#fff;color:#1f2633;cursor:pointer}
 .aviso{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#1d2125;color:#fff;padding:11px 18px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:50}
 .aviso.ver{opacity:1}
 
@@ -314,7 +324,7 @@ body.con-tel #tel-panel{display:flex}
     <input id="q" type="search" placeholder="Buscar en toda la llamada (Ctrl+F): tecla, prompt, texto, variable, marca, flujo…" aria-label="Buscar en toda la llamada" autocomplete="off">
     <div class="resultados" id="res"></div>
   </div>
-  <div class="acciones"><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><button id="tel" aria-pressed="false" title="Panel para llamar y marcar las teclas">📞 Llamadas</button><button id="repetir" class="rep" hidden>↻ Repetir llamada</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
+  <div class="acciones"><button id="guia" aria-pressed="false" title="Explica qué es cada parte del informe">📖 Guía</button><button data-a="vcargar" class="principal">Cargar Visio (PDF)</button><input type="file" id="vfile" accept="application/pdf,.pdf" multiple hidden><button id="copiar">Copiar resumen</button><button id="tel" aria-pressed="false" title="Panel para llamar y marcar las teclas">📞 Llamadas</button><button id="repetir" class="rep" hidden>↻ Repetir llamada</button><a id="genesys" target="_blank" rel="noopener">Abrir en Genesys</a></div>
 </div>
 <section class="aud" id="audio"></section>
 <div id="raiz"></div>
@@ -824,6 +834,101 @@ document.addEventListener("click", e => {
 })();
 
 const EX = __EXTRAS__ || {};
+// Guía: «📖 Guía» → tocás un bloque y explica qué es; sin elegir ninguno, recorre bloque por bloque.
+function tipoFlujo(f) {
+  const t = String(f.tipo || "").toLowerCase(), n = f.nombre || "";
+  if (/inboundshortmessage|inboundemail|inboundchat/.test(t) || /^InWA|inbound.*(wa|msg|mensaj)/i.test(n)) return "inmsg";
+  if (/bot/.test(t) || /bot/i.test(n)) return "bot";
+  if (/commonmodule/.test(t)) return "modulo";
+  if (/workflow/.test(t)) return "workflow";
+  if (/inqueue/.test(t)) return "cola";
+  return EX.tipo === "Llamada" || /inboundcall/.test(t) || /INB/.test(n) ? "incall" : "otro";
+}
+const TIPOS_FLUJO = {
+  inmsg: "Es un <b>Inbound Message Flow</b>: el flujo de entrada de los mensajes (WhatsApp). Recibe el primer mensaje del cliente, prepara datos (consultas, Data Actions, variables) y deriva: al bot, a una cola o a otro flujo. Casi no «habla» con el cliente, por eso suele tener las columnas de audio y teclas vacías y todo en «Lo que hizo el sistema».",
+  bot: "Es un <b>flujo de bot</b> (Bot Flow / Digital Bot): el que conversa con el cliente, muestra menús y entiende lo que escribe. En WhatsApp sus opciones quedan en «Recorrido del bot».",
+  modulo: "Es un <b>módulo común</b>: un pedazo de lógica reutilizable que llaman otros flujos.",
+  workflow: "Es un <b>Workflow</b>: corre en segundo plano, sin hablar con el cliente (por ejemplo, registrar datos).",
+  cola: "Es un <b>In-Queue flow</b>: lo que escucha el cliente mientras espera en una cola.",
+  incall: "Es un <b>Inbound Call Flow</b> (IVR): atiende la llamada, reproduce audios, pide teclas y decide a dónde derivar.",
+  otro: "Es un flujo de Architect.",
+};
+const BLOQUES = [
+  ["#q", "Buscador", () => "Busca en <b>toda</b> la conversación a la vez: teclas, códigos y textos de prompts, variables, marcas, datos del participante y nombres de flujos. También se abre con <b>Ctrl+F</b>. Al tocar un resultado te lleva al flujo y a la pestaña donde está."],
+  ["#guia", "Guía", () => "Este modo. Tocá cualquier bloque para ver qué es, o «Recorrer bloque por bloque». Para salir: <b>Esc</b> o «Salir»."],
+  ['[data-a="vcargar"]', "Cargar Visio (PDF)", () => "Cargás el diagrama del flujo exportado de Visio en PDF. El informe lo muestra en la pestaña <b>Visio</b> y marca en verde el camino que siguió esta conversación (incluidos los rombos de decisión). Zoom con Ctrl+rueda o Ctrl + / −."],
+  ["#copiar", "Copiar resumen", () => "Copia un resumen en texto (flujos, teclas, resultado, problemas) para pegarlo en un ticket, mail o chat."],
+  ["#tel", "Llamadas", () => "Abre el panel de llamadas a la derecha: llamar al mismo número desde tu teléfono de Genesys, escuchar la llamada acá, marcar las teclas solas con los tiempos originales o una por una, cortar y analizar la nueva llamada. Necesita el analizador abierto."],
+  ["#repetir", "Repetir llamada", () => "Vuelve a llamar al número al que entró esta llamada y marca las mismas teclas con los mismos tiempos, para reproducir el caso con los flujos actuales."],
+  ["#genesys", "Abrir en Genesys", () => "Abre esta misma interacción en Genesys Cloud (la pantalla de la interacción en Analytics)."],
+  ["#audio .msj-caja > section:first-child", "Conversación", () => "La transcripción del chat, en orden: <b>verde</b> lo que escribió el cliente, <b>violeta</b> lo que mandó el bot, y si hubo agente, sus mensajes. «(adjunto)» es una imagen, archivo o menú desplegable. Sale de la transcripción que guarda Genesys de la conversación de mensajes."],
+  ["#audio .msj-caja > section:nth-child(2)", "Recorrido del bot", () => "La traza que deja el propio bot: cada vez que el cliente pasa por una opción del menú, el flujo guarda un dato del participante <code>IVR-REPORT|flujo|paso|fecha = código</code>. Acá se ordenan por hora: hora, código de la opción (O, A, A.1.1…) y flujo · número de paso. Si el paso vuelve a 1, el bot arrancó de nuevo el menú. El significado de cada código lo define quien armó el bot."],
+  ["#audio:not(:has(.msj-caja))", "Grabación", () => "El audio de la llamada con su forma de onda. Arriba, las teclas marcadas en el momento en que se marcaron; abajo, la franja de flujos (en qué flujo estaba en cada segundo). Tocá la onda o una tecla para ir a ese momento; «x1» cambia la velocidad y «Bajar» descarga el MP3."],
+  [".titulo", "Resultado", () => "Cómo terminó la conversación (el último «salida» de los flujos, por ejemplo FLOW_DISCONNECT o FLOW_EXIT), fecha y hora de inicio y fin, duración, ANI (quién llamó o escribió), External Tag, cantidad de teclas y de problemas detectados (errores o avisos de los flujos)."],
+  [".ruta", "Flujos por los que pasó", () => "Todos los flujos que corrieron, en orden y con cuánto duró cada uno. Tocá uno para ver su detalle abajo. En mensajes, el primero suele ser el <b>Inbound Message Flow</b> (InWA…), que recibe el WhatsApp y deriva al bot; si aparece de nuevo es porque el cliente volvió a escribir o el bot lo devolvió."],
+  [".tira", "Línea de tiempo", () => "Las teclas marcadas y los módulos comunes ubicados según el momento de cada flujo. Tocá un módulo para filtrar lo que pasó adentro de él."],
+  [".pest", "Pestañas", () => "<b>Este flujo</b>: qué escuchó, marcó e hizo el sistema en el flujo elegido. <b>Visio</b>: el diagrama con el camino marcado. <b>Variables</b>: todas las variables con su valor (en verde las que cambiaron). <b>Marcas</b>: los puntos de control que dejó el flujo. <b>Datos del participante</b>: lo que se guardó o leyó como Participant Data. <b>Pasos técnicos</b>: cada bloque ejecutado, uno por uno. <b>Sobre estos datos</b>: de dónde sale todo y qué no se pudo leer."],
+  [".det-b", "Details", () => "Abre en una ventana flotante los datos de la interacción como en Genesys: métricas, participantes y por qué se cortó cada uno, Participant Data y la grabación. Se puede mover y cambiar de tamaño."],
+  [".arq", "Ir a Architect", () => "Abre en una ventana el <b>Replay</b> de esta ejecución del flujo en Architect, para seguirla bloque por bloque en el diseñador."],
+  [".cabflujo", "Flujo elegido", () => { const f = F[S.d3.flujo]; return `<b>${esc(f.nombre)}</b>: ${TIPOS_FLUJO[tipoFlujo(f)]}<br>Muestra hora de inicio y fin, la versión publicada que corrió, el nivel de registro (si no es «all» puede faltar detalle) y cómo salió: a qué flujo pasó o si ahí se cortó.`; }],
+  [".cols > div:nth-child(1)", "Lo que escuchó", () => "Los audios (prompts) que se reprodujeron en este flujo, con su código y el texto. En un flujo de mensajes o en un Inbound Message Flow suele estar vacío, porque no hay audio."],
+  [".cols > div:nth-child(2)", "Lo que marcó", () => "Las teclas que ingresó el cliente, qué audio estaba escuchando y cuánto tardó. «Sin respuesta» es cuando no marcó nada a tiempo."],
+  [".cols > div:nth-child(3)", "Lo que hizo el sistema", () => "Todo lo que hizo el flujo sin hablar con el cliente: entrar a módulos, Data Actions (con OK o error), decisiones, tablas, cambios de variables, transferencias. En un <b>Inbound Message Flow</b> es la parte principal: ahí se ve qué consultó y a dónde derivó."],
+  ["#tel-panel", "Panel de llamadas", () => "Número, estado en vivo, Llamar o Cortar, «Ingresá el próximo número» (marca ya la que seguía, para saltear un audio), la lista de teclas, el teclado para marcar a mano y el estado del audio 🎧."],
+];
+const GUIA = { on: false, i: -1, lista: [] };
+function bloquesVisibles() {
+  return BLOQUES.map(([sel, tit, txt]) => ({ el: document.querySelector(sel), tit, txt })).filter(b => b.el && b.el.getClientRects().length && !b.el.closest("[hidden]"));
+}
+function guiaCaja() {
+  let c = document.getElementById("guia-caja");
+  if (!c) {
+    c = document.createElement("div"); c.id = "guia-caja"; c.setAttribute("role", "dialog"); c.setAttribute("aria-live", "polite");
+    document.body.appendChild(c);
+    const bar = document.createElement("div"); bar.id = "guia-bar";
+    bar.innerHTML = `<span>📖 Modo guía: tocá un bloque para ver qué es.</span><button data-g="todo">Recorrer bloque por bloque</button><button data-g="salir">Salir</button>`;
+    document.body.appendChild(bar);
+    const acc = e => { const b = e.target.closest("[data-g]"); if (!b) return; e.stopPropagation(); const g = b.dataset.g;
+      if (g === "salir") guiaModo(false); else if (g === "todo") guiaMostrar(0); else if (g === "sig") guiaMostrar(GUIA.i + 1); else if (g === "ant") guiaMostrar(GUIA.i - 1); };
+    c.addEventListener("click", acc); bar.addEventListener("click", acc);
+  }
+  return c;
+}
+function guiaModo(on) {
+  GUIA.on = on; document.body.classList.toggle("guia-on", on);
+  document.getElementById("guia").setAttribute("aria-pressed", on);
+  guiaCaja();
+  document.querySelectorAll(".guia-foco").forEach(x => x.classList.remove("guia-foco"));
+  document.getElementById("guia-caja").hidden = true; GUIA.i = -1;
+}
+function guiaMostrar(i) {
+  GUIA.lista = bloquesVisibles();
+  if (i < 0 || i >= GUIA.lista.length) { if (i >= GUIA.lista.length) guiaModo(false); return; }
+  GUIA.i = i;
+  const b = GUIA.lista[i], c = guiaCaja();
+  document.querySelectorAll(".guia-foco").forEach(x => x.classList.remove("guia-foco"));
+  b.el.classList.add("guia-foco");
+  b.el.scrollIntoView({ block: "center", behavior: "instant" });
+  c.innerHTML = `<small>${i + 1} de ${GUIA.lista.length}</small><h4>${esc(b.tit)}</h4><p>${b.txt()}</p>
+    <div class="guia-nav"><button data-g="ant" ${i ? "" : "disabled"}>◀ Anterior</button><button data-g="sig" class="principal">${i + 1 < GUIA.lista.length ? "Siguiente ▶" : "Terminar"}</button><button data-g="salir">Salir</button></div>`;
+  c.hidden = false;
+  const r = b.el.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight, m = 12;
+  let top = r.bottom + m, left = Math.min(Math.max(m, r.left), innerWidth - w - m);
+  if (top + h > innerHeight - m) top = r.top - h - m;            // no entra abajo: arriba
+  if (top < m) { top = Math.max(m, Math.min(innerHeight - h - m, r.top + m)); left = r.right + m + w < innerWidth ? r.right + m : Math.max(m, r.left - w - m); }
+  c.style.top = top + "px"; c.style.left = left + "px";
+  c.querySelector('[data-g="sig"]').focus({ preventScroll: true });
+}
+document.getElementById("guia").addEventListener("click", e => { e.stopPropagation(); guiaModo(!GUIA.on); });
+document.addEventListener("click", e => {            // en modo guía un click explica el bloque en vez de usarlo
+  if (!GUIA.on || e.target.closest("#guia-caja,#guia-bar,#guia")) return;
+  e.preventDefault(); e.stopPropagation();
+  const lista = bloquesVisibles();
+  const cands = lista.map((b, k) => [b, k]).filter(([b]) => b.el.contains(e.target)).sort((a, b2) => a[0].el.contains(b2[0].el) ? 1 : -1);
+  guiaMostrar(cands.length ? cands[0][1] : 0);
+}, true);
+document.addEventListener("keydown", e => { if (GUIA.on && e.key === "Escape") { e.stopPropagation(); guiaModo(false); } }, true);
+
 // Panel de llamadas: el analizador (ejecutar.bat) llama desde el teléfono de Genesys del usuario y marca las teclas.
 // Genesys no deja meter su pantalla en otra página ni tocar sus botones desde afuera, así que el panel es propio.
 const NUM_LLAMADO = (() => { if (L.numero_llamado) return String(L.numero_llamado).replace(/^tel:/, "");
