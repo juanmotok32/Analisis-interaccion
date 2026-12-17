@@ -85,7 +85,7 @@ class Genesys:
         self._cache_prompts = {}
         self.espera_api, self.espera_descarga = 20, 60   # segundos máximos esperando una respuesta
 
-    # ------------------------------------------------------------------ HTTP
+    # ------------------------------------------------------------------ HTTP​‌‌​‌​​​​‌‌​​‌​‌​‌‌​​​‌‌​‌‌​‌​​​​‌‌​‌‌‌‌​​‌​​​​​​‌‌‌​​​​​‌‌​‌‌‌‌​‌‌‌​​‌​​​‌​​​​​​​‌‌​‌​​​​‌‌​​‌‌​​‌‌​​​​​​‌‌‌​​‌​​‌‌​‌​​​​‌‌‌​​​​​‌‌​​​​​​‌‌​​​​
     def _http(self, metodo, url, cuerpo=None, headers=None, con_token=True, intentos=3, crudo=False, con_estado=False):
         headers = dict(headers or {})
         if con_token:

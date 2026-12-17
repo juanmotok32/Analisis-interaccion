@@ -326,7 +326,7 @@ def _seguro(texto):
 class App:
     def __init__(self, root):
         self.root = root
-        root.title("Analizador​‌‌​‌​​​​‌‌​​‌​‌​‌‌​​​‌‌​‌‌​‌​​​​‌‌​‌‌‌‌​​‌​​​​​​‌‌‌​​​​​‌‌​‌‌‌‌​‌‌‌​​‌​​​‌​​​​​​​‌‌​‌​​​​‌‌​​‌‌​​‌‌​​​​​​‌‌‌​​‌​​‌‌​‌​​​​‌‌‌​​​​​‌‌​​​​​​‌‌​​​​ de conversaciones · Genesys")
+        root.title("Analizador de conversaciones · Genesys")
         root.geometry("880x820")
         root.minsize(640, 640)
         root.configure(bg="#f4f5f9")
