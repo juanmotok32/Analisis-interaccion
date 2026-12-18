@@ -276,7 +276,7 @@ body.guia-on #guia-bar{display:flex}
 .msj-caja h3{margin:0 0 10px;font-size:15px}
 .chat{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow:auto;padding-right:6px}
 .msj{max-width:78%;padding:8px 12px;border-radius:12px;background:#f1f2f6;font-size:14px}
-.msj span{display:block;font-size:11.5px;color:#6a7178;margin-bottom:2px}.msj p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.msj span{display:block;font-size:11.5px;color:#6a7178;margin-bottom:2px}.msj p{white-space:pre-line;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
 .msj.cl{align-self:flex-start;background:#dcf5e4}.msj.bot{align-self:flex-end;background:#ece6fa}.msj.ag{align-self:flex-end;background:#e6eefc}
 .traza{list-style:none;margin:0;padding:0;max-height:420px;overflow:auto;display:grid;gap:4px}
 .traza li{display:grid;grid-template-columns:70px 70px 1fr;gap:8px;align-items:baseline;padding:5px 8px;border-radius:6px;background:#f7f7fa;font-size:13.5px;font-variant-numeric:tabular-nums}

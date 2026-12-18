@@ -62,6 +62,19 @@ TIPOS_MENSAJE = {"whatsapp": "WhatsApp", "sms": "SMS", "facebook": "Facebook", "
                  "webmessaging": "Web messaging", "open": "Open messaging", "twitter": "X / Twitter", "line": "LINE"}
 
 
+def _texto_mensaje(m):
+    """Texto de un mensaje: el texto plano, o el del mensaje normalizado (botones, listas, respuestas rápidas)."""
+    n = m.get("normalizedMessage") or {}
+    partes = [m.get("textBody") or n.get("text") or ""]
+    for c in n.get("content") or []:
+        for v in c.values():
+            if isinstance(v, dict):
+                partes.append(v.get("text") or v.get("title") or v.get("payload") or "")
+                partes += [o.get("text") or o.get("title") or "" for o in v.get("options") or v.get("actions") or [] if isinstance(o, dict)]
+    texto = "\n".join(p for p in dict.fromkeys(partes) if p)
+    return texto or ("(adjunto)" if m.get("media") or n.get("content") else "")
+
+
 def tipo_conversacion(detalle):
     """Llamada, WhatsApp, SMS, Chat… según las sesiones del detalle de Analytics. '' si no se sabe."""
     for pp in (detalle or {}).get("participants") or []:
@@ -230,16 +243,17 @@ class Genesys:
             for m in pp.get("messages") or []:
                 if m.get("messageId"):
                     quien.setdefault(m["messageId"], set()).add((pp.get("purpose") or "").lower())
-        ids, out = list(quien), []
+        ids, out, crudos = list(quien), [], []
         for i in range(0, len(ids), 100):
-            r = self._http("POST", f"{self.api}/api/v2/conversations/messages/{conversation_id}/messages/bulk", ids[i:i + 100])
+            r = self._http("POST", f"{self.api}/api/v2/conversations/messages/{conversation_id}/messages/bulk?useNormalizedMessage=true", ids[i:i + 100])
             for m in r.get("entities") or []:
+                crudos.append(m)
                 agente = "agent" in quien.get(m.get("id"), ())
-                out.append({"timestamp": m.get("timestamp"), "messageText": m.get("textBody") or "",
+                out.append({"timestamp": m.get("timestamp"), "messageText": _texto_mensaje(m),
                             "purpose": "customer" if m.get("direction") == "inbound" else ("agent" if agente else "bot"),
                             **({"fromUser": {"name": "Agente"}} if agente and m.get("direction") != "inbound" else {}),
                             "messageMediaAttachments": m.get("media") or []})
-        self.crudo_mensajes = {"conversacion": conv, "mensajes": out}
+        self.crudo_mensajes = {"conversacion": conv, "mensajes": crudos}
         return sorted(out, key=lambda x: x.get("timestamp") or "")
 
     # ----------------------------------------------------------- Grabación
