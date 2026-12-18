@@ -335,8 +335,9 @@ class App:
     def __init__(self, root):
         self.root = root
         root.title("Analizador de conversaciones · Genesys")
-        root.geometry("880x820")
-        root.minsize(640, 640)
+        alto = min(820, root.winfo_screenheight() - 100)   # que no quede debajo de la barra de tareas en pantallas chicas
+        root.geometry(f"880x{alto}+{max(0, (root.winfo_screenwidth() - 880) // 2)}+10")
+        root.minsize(640, min(640, alto))
         root.configure(bg="#f4f5f9")
 
         est = ttk.Style()
