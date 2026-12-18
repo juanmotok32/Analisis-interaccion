@@ -100,6 +100,7 @@ body.con-tel #tel-panel{display:flex}
 .tel-pad button{font:inherit;font-size:20px;padding:10px 0;border-radius:50px;border:1px solid #cfd4da;background:#f7f8fa;cursor:pointer}
 .tel-pad button:disabled{opacity:.4;cursor:default}
 .tel-audio{margin:0;font-size:13px;padding:8px 10px;border-radius:8px;background:#f4f6fa;display:flex;flex-direction:column;gap:2px}.tel-audio small{color:#5b6070;font-size:12px}.tel-audio.a-en_llamada{background:#e6f6ea}.tel-audio.a-error{background:#fdecea;color:#b3261e}
+.chat.etapa{max-height:420px;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .tel-nota{margin:0;font-size:12px;color:#8a8fa0}
 .tel-log{margin:0;font-size:11px;background:#11131c;color:#d1d5db;padding:8px;border-radius:8px;white-space:pre-wrap;max-height:140px;overflow:auto}
 .acciones button[aria-pressed=true]{background:#1f2633;color:#fff;border-color:#1f2633}
@@ -415,7 +416,7 @@ const MODS=(()=>{const out=[];P.filter(p=>p.tipo==="modulo").forEach(m=>{
   out.push({id:m.id,f:m.f,nombre:m.titulo,ini:m.ms,fin:Math.max(m.ms,...dentro.map(q=>q.ms)),ids:new Set([m.id,...dentro.map(q=>q.id)])})});return out})();
 const corto=n=>n.replace(/^(UCM|UFC)_(AR_)?(INB_)?/,"");
 function R3(){const s=S.d3,f=F[s.flujo];
- const tabs=[["flujo","Este flujo"],["visio",VIS[f.nombre]?"Visio (cargado)":"Visio"],["variables",`Variables (${VARS.length})`],["marcas",`Marcas (${MAR.length})`],["participante",`Datos del participante (${PART.length})`],["tecnico","Pasos técnicos"],["notas","Sobre estos datos"]];
+ const tabs=[["flujo","Este flujo"],["visio",VIS[f.nombre]?"Visio (cargado)":"Visio"],["variables",`Variables (${VARS.length})`],...(MAR.length?[["marcas",`Marcas (${MAR.length})`]]:[]),["participante",`Datos del participante (${PART.length})`],["tecnico","Pasos técnicos"],["notas","Sobre estos datos"]];
  let h=`<div class="zona"><div class="titulo"><h2>${EX.tipo?`<span class="tipo-conv ${EX.tipo==="Llamada"?"":"msj"}">${esc(EX.tipo)}</span> `:""}${esc(L.final)}</h2><span>${L.fecha}, ${L.inicio} a ${L.fin} (${fmtDur(L.duracion_s)})</span><span>ANI ${esc(L.ani)}</span><span>External Tag ${esc(L.external_tag||"")}</span><span>${L.n_teclas} teclas, ${PROB.length} problemas</span></div>
  <nav class="ruta" aria-label="Flujos por los que pasó">${F.map((g,i)=>`${i?"<i>→</i>":""}<button style="--c:${g.c}" aria-pressed="${i===s.flujo}" data-a="d3flujo" data-v="${i}" title="${esc(g.nombre)}"><small>${i+1}</small>${esc(g.nombre)}<em>${fmtDur(Math.round((g.fin_ms-g.ini_ms)/1000))}</em></button>`).join("")}</nav>
  ${P.some(p=>p.tipo==="tecla"||p.tipo==="sinrespuesta")||MODS.length?`<div class="tira"><div class="pines">${F.map((g,i)=>{const d=Math.max(1,g.fin_ms-g.ini_ms);return `<div style="--g:${d}">${P.filter(p=>p.f===i&&(p.tipo==="tecla"||p.tipo==="sinrespuesta")).map(p=>`<button class="pin ${p.tipo==="sinrespuesta"?"no":""}" style="left:${Math.min(96,Math.max(4,(p.ms-g.ini_ms)/d*100))}%" data-a="d3pin" data-v="${p.id}" title="${p.hora}">${p.tipo==="tecla"?esc(p.valor):"sin resp."}</button>`).join("")}</div>`}).join("")}</div>
@@ -429,7 +430,9 @@ function R3(){const s=S.d3,f=F[s.flujo];
   if(md)h+=`<p class="mod-filtro">Mostrando solo lo que pasó dentro del módulo <b>${esc(md.nombre)}</b> <button data-a="d3mod" data-v="${md.id}">Ver todo el flujo</button><button class="mod-arq" data-a="architect" ${F[md.f].instancia_id?`title="Abre el Replay de ${esc(F[md.f].nombre)}, donde está la ejecución de ${esc(md.nombre)}"`:"disabled"}>Ver ejecución en Architect ↗</button></p>`;
   const col=(t,arr)=>`<div><h4>${t} (${arr.length})</h4>${arr.map(item).join("")||'<div class="nota">Nada en este flujo.</div>'}</div>`;
   h+=`<div class="cabflujo"><h3>${s.flujo+1}. ${esc(f.nombre)}</h3><span>${f.inicio} a ${f.fin}</span><span>Versión ${f.version}</span><span>Registro ${esc(f.nivel_log)}</span><span>${f.salida==="DISCONNECT"?"Acá se cortó la llamada":"Pasó a "+esc((F[s.flujo+1]||{}).nombre||"")}</span></div>`;
-  h+=`<div class="cols">${col("Lo que escuchó",ps.filter(p=>p.tipo==="audio"))}${col("Lo que marcó",ps.filter(p=>p.tipo==="tecla"||p.tipo==="sinrespuesta"))}${col("Lo que hizo el sistema",ps.filter(p=>!["audio","tecla","sinrespuesta"].includes(p.tipo)))}</div>`;
+  const sist=col("Lo que hizo el sistema",ps.filter(p=>!["audio","tecla","sinrespuesta"].includes(p.tipo)));
+  h+=esMsj()?`<div class="cols">${etapaMensajes(f)}${sist}</div>`
+   :`<div class="cols">${col("Lo que escuchó",ps.filter(p=>p.tipo==="audio"))}${col("Lo que marcó",ps.filter(p=>p.tipo==="tecla"||p.tipo==="sinrespuesta"))}${sist}</div>`;
  }
  if(s.tab==="visio")h+=visioHTML();
  if(s.tab==="tecnico")h+=`<p class="nota">Pasos internos de ${esc(f.nombre)}, incluidas las decisiones.</p>`+P.filter(p=>p.f===s.flujo&&ok(p)).map(item).join("");
@@ -873,8 +876,8 @@ const BLOQUES = [
   [".det-b", "Details", () => "Abre en una ventana flotante los datos de la interacción como en Genesys: métricas, participantes y por qué se cortó cada uno, Participant Data y la grabación. Se puede mover y cambiar de tamaño."],
   [".arq", "Ir a Architect", () => "Abre en una ventana el <b>Replay</b> de esta ejecución del flujo en Architect, para seguirla bloque por bloque en el diseñador."],
   [".cabflujo", "Flujo elegido", () => { const f = F[S.d3.flujo]; return `<b>${esc(f.nombre)}</b>: ${TIPOS_FLUJO[tipoFlujo(f)]}<br>Muestra hora de inicio y fin, la versión publicada que corrió, el nivel de registro (si no es «all» puede faltar detalle) y cómo salió: a qué flujo pasó o si ahí se cortó.`; }],
-  [".cols > div:nth-child(1)", "Lo que escuchó", () => "Los audios (prompts) que se reprodujeron en este flujo, con su código y el texto. En un flujo de mensajes o en un Inbound Message Flow suele estar vacío, porque no hay audio."],
-  [".cols > div:nth-child(2)", "Lo que marcó", () => "Las teclas que ingresó el cliente, qué audio estaba escuchando y cuánto tardó. «Sin respuesta» es cuando no marcó nada a tiempo."],
+  [".cols > div:nth-child(1)", esMsj() ? "Conversación en esta etapa" : "Lo que escuchó", () => esMsj() ? "Los mensajes del cliente y del bot que se mandaron mientras corría este flujo. En el Inbound Message Flow (InWA…) no hay charla: ahí se avisa a qué bot pasó." : "Los audios (prompts) que se reprodujeron en este flujo, con su código y el texto. En un flujo de mensajes o en un Inbound Message Flow suele estar vacío, porque no hay audio."],
+  [".cols > div:nth-child(2)", esMsj() ? "Opciones del bot" : "Lo que marcó", () => esMsj() ? "Las opciones del menú por las que pasó el cliente en esta etapa (la traza IVR-REPORT del bot): hora, código y número de paso." : "Las teclas que ingresó el cliente, qué audio estaba escuchando y cuánto tardó. «Sin respuesta» es cuando no marcó nada a tiempo."],
   [".cols > div:nth-child(3)", "Lo que hizo el sistema", () => "Todo lo que hizo el flujo sin hablar con el cliente: entrar a módulos, Data Actions (con OK o error), decisiones, tablas, cambios de variables, transferencias. En un <b>Inbound Message Flow</b> es la parte principal: ahí se ve qué consultó y a dónde derivó."],
   ["#tel-panel", "Panel de llamadas", () => "Número, estado en vivo, Llamar o Cortar, «Ingresá el próximo número» (marca ya la que seguía, para saltear un audio), la lista de teclas, el teclado para marcar a mano y el estado del audio 🎧."],
 ];
@@ -1128,12 +1131,31 @@ function trazaBot() {
     }
   return out.sort((a, b) => a.ts.localeCompare(b.ts) || a.n - b.n);
 }
+const hhmm = t => { const d = new Date(t); return isNaN(d) ? esc(t || "") : d.toLocaleTimeString("es-AR", {hour12: false}); };
+const quienMsj = m => m.fromUser ? ["ag", m.fromUser.name || "Agente"] : (m.fromExternalContact || /customer|external/i.test(m.purpose || "")) ? ["cl", "Cliente"] : ["bot", m.purpose && !/bot|ivr|workflow/i.test(m.purpose) ? m.purpose : "Bot"];
+const texto = m => m.messageText || m.text || m.body || ((m.messageMediaAttachments || m.messageStickerAttachments || []).length ? "(adjunto)" : "");
+function esMsj() { return !!((EX.transcripcion || []).length || trazaBot().length); }
+// en mensajes, «Este flujo» muestra la charla y las opciones del bot que pasaron mientras corría ese flujo
+function etapaMensajes(f) {
+  const dentro = t => { const x = Date.parse(t); return x >= f.ini_ms - 1000 && x <= f.fin_ms + 1000; };
+  const otroQueConversa = F.find(g => g !== f && tipoFlujo(g) !== "inmsg" && g.ini_ms < f.fin_ms && g.fin_ms > f.ini_ms);
+  let chat;
+  if (tipoFlujo(f) === "inmsg" && otroQueConversa)
+    chat = `<div class="nota">Este es el flujo de entrada (Inbound Message Flow): no conversa con el cliente. Recibió el mensaje y lo pasó a <b>${esc(otroQueConversa.nombre)}</b>, que es donde está la charla.</div>`;
+  else {
+    const ms = (EX.transcripcion || []).filter(m => dentro(m.timestamp));
+    chat = ms.map(m => { const [c, n] = quienMsj(m); return `<div class="msj ${c}"><span>${esc(n)} · ${hhmm(m.timestamp)}</span><p>${esc(texto(m))}</p></div>`; }).join("")
+      || '<div class="nota">Nadie escribió mientras corría este flujo.</div>';
+  }
+  const op = trazaBot().filter(p => dentro(p.ts) && (p.flujo === f.nombre || tipoFlujo(f) !== "inmsg"));
+  const ops = op.length ? `<ol class="traza">${op.map(p => `<li><span>${hhmm(p.ts)}</span><b>${esc(p.cod)}</b><small>paso ${p.n}</small></li>`).join("")}</ol>`
+    : '<div class="nota">El bot no registró opciones en esta etapa.</div>';
+  const nMs = tipoFlujo(f) === "inmsg" && otroQueConversa ? 0 : (EX.transcripcion || []).filter(m => dentro(m.timestamp)).length;
+  return `<div><h4>Conversación en esta etapa (${nMs})</h4><div class="chat etapa">${chat}</div></div><div><h4>Opciones del bot (${op.length})</h4>${ops}</div>`;
+}
 function panelMensaje() {
-  const hhmm = t => { const d = new Date(t); return isNaN(d) ? esc(t || "") : d.toLocaleTimeString("es-AR", {hour12: false}); };
-  const quien = m => m.fromUser ? ["ag", m.fromUser.name || "Agente"] : (m.fromExternalContact || /customer|external/i.test(m.purpose || "")) ? ["cl", "Cliente"] : ["bot", m.purpose && !/bot|ivr|workflow/i.test(m.purpose) ? m.purpose : "Bot"];
-  const texto = m => m.messageText || m.text || m.body || ((m.messageMediaAttachments || m.messageStickerAttachments || []).length ? "(adjunto)" : "");
   const T = EX.transcripcion || [], B = trazaBot();
-  const chat = T.length ? T.map(m => { const [c, n] = quien(m); return `<div class="msj ${c}"><span>${esc(n)} · ${hhmm(m.timestamp)}</span><p>${esc(texto(m))}</p></div>`; }).join("")
+  const chat = T.length ? T.map(m => { const [c, n] = quienMsj(m); return `<div class="msj ${c}"><span>${esc(n)} · ${hhmm(m.timestamp)}</span><p>${esc(texto(m))}</p></div>`; }).join("")
     : `<p class="nota">Sin transcripción${EX.grabacion_error ? ": " + esc(EX.grabacion_error) : ""}.</p>`;
   const bot = B.length ? `<ol class="traza">${B.map(p => `<li><span>${hhmm(p.ts)}</span><b>${esc(p.cod)}</b><small>${esc(p.flujo)} · paso ${p.n}</small></li>`).join("")}</ol>`
     : `<p class="nota">Sin traza del bot${EX.detalle_error ? ": " + esc(EX.detalle_error) : " en el Participant Data"}.</p>`;
