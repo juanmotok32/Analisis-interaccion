@@ -245,7 +245,8 @@ class Llamador:
             self._codigos.get_nowait()
         webbrowser.open(f"https://login.{cfg['region']}/oauth/authorize?" + urllib.parse.urlencode({
             "client_id": cfg["client_id_llamar"], "response_type": "code", "redirect_uri": REDIRECT,
-            "code_challenge": challenge, "code_challenge_method": "S256"}))
+            "code_challenge": challenge, "code_challenge_method": "S256",
+            "prompt": "login"}))   # si no, Genesys reusa la sesión del navegador (puede ser de otra organización)
         self.log("   Entrá con tu usuario de Genesys en el navegador para poder llamar…")
         try:
             codigo = self._codigos.get(timeout=180)
