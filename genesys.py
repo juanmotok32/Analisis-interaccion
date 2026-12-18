@@ -221,6 +221,27 @@ class Genesys:
             self.log(f"   (sin Participant Data completo: {str(e).splitlines()[0]})")
         return det
 
+    # ------------------------------------------------ Mensajes (WhatsApp)
+    def mensajes(self, conversation_id):
+        """Transcripción de un chat sacada de los mensajes de la conversación, para cuando no hay grabación."""
+        conv = self._http("GET", f"{self.api}/api/v2/conversations/messages/{conversation_id}")
+        quien = {}   # messageId -> propósitos de los participantes que lo tienen
+        for pp in conv.get("participants") or []:
+            for m in pp.get("messages") or []:
+                if m.get("messageId"):
+                    quien.setdefault(m["messageId"], set()).add((pp.get("purpose") or "").lower())
+        ids, out = list(quien), []
+        for i in range(0, len(ids), 100):
+            r = self._http("POST", f"{self.api}/api/v2/conversations/messages/{conversation_id}/messages/bulk", ids[i:i + 100])
+            for m in r.get("entities") or []:
+                agente = "agent" in quien.get(m.get("id"), ())
+                out.append({"timestamp": m.get("timestamp"), "messageText": m.get("textBody") or "",
+                            "purpose": "customer" if m.get("direction") == "inbound" else ("agent" if agente else "bot"),
+                            **({"fromUser": {"name": "Agente"}} if agente and m.get("direction") != "inbound" else {}),
+                            "messageMediaAttachments": m.get("media") or []})
+        self.crudo_mensajes = {"conversacion": conv, "mensajes": out}
+        return sorted(out, key=lambda x: x.get("timestamp") or "")
+
     # ----------------------------------------------------------- Grabación
     def grabacion(self, conversation_id, espera_max=120):
         """Primera grabación de la llamada en MP3: (metadatos, [bytes de cada canal]).

@@ -293,9 +293,17 @@ def buscar_grabacion(g, conv, log):
             extras["grabacion"] = meta
             log(f"   Grabación ✓  {sum(map(len, audio)) / 1024 / 1024:.1f} MB" + (f" ({len(audio)} canales)" if len(audio) > 1 else ""), "ok")
     except genesys.ErrorGenesys as e:
-        extras["grabacion_error"] = str(e).splitlines()[0]
-        log(f"   Sin grabación: {extras['grabacion_error']}", "err")
+        try:   # chats sin grabación: la charla sale de los mensajes de la conversación
+            trans = g.mensajes(conv)
+            if not trans:
+                raise e
+            extras["transcripcion"] = trans
+            log(f"   Transcripción ✓  {len(trans)} mensajes (de los mensajes de la conversación)", "ok")
+        except genesys.ErrorGenesys:
+            extras["grabacion_error"] = str(e).splitlines()[0]
+            log(f"   Sin grabación: {extras['grabacion_error']}", "err")
     _guardar_crudo(conv, "grabaciones.json", getattr(g, "crudo_grabaciones", None))
+    _guardar_crudo(conv, "mensajes.json", getattr(g, "crudo_mensajes", None))
     return extras
 
 
