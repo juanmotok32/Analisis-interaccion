@@ -95,8 +95,8 @@ class VentanaClientes:
         self.titulo = tk.Label(der, text="", font=("Segoe UI", 14, "bold"), bg=FONDO, fg="#1e1b4b")
         self.titulo.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
         self.campos = {}
-        PRINCIPALES = (("nombre", "Nombre"), ("client_id", "Client ID"), ("region", "Región"),
-                       ("org", "Organización (nombre corto en Genesys)"), ("navegador", "Navegador para entrar"))
+        PRINCIPALES = (("nombre", "Nombre *"), ("client_id", "Client ID *"), ("region", "Región *"),
+                       ("org", "Organización * (nombre corto en Genesys)"), ("navegador", "Navegador para entrar"))
         AVANZADOS = (("client_secret", "Client Secret (solo OAuth Client Credentials)"),
                      ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)"),
                      ("proveedor", "SSO de Genesys (vacío si entrás con mail y clave)"))
@@ -121,7 +121,7 @@ class VentanaClientes:
             w.grid_remove()
         self.estado = tk.Label(der, text="", bg=FONDO, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=420)
         self.estado.grid(row=20, column=0, columnspan=3, sticky="ew", pady=(10, 0))
-        tk.Label(der, text="Se guardan solo en esta compu. En «Avanzado» casi nunca hay que tocar nada.", bg=FONDO, fg="#8a8fa0",
+        tk.Label(der, text="* Obligatorio. Se guardan solo en esta compu. En «Avanzado» casi nunca hay que tocar nada.", bg=FONDO, fg="#8a8fa0",
                  font=("Segoe UI", 8)).grid(row=21, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         bot = tk.Frame(der, bg=FONDO)
@@ -242,8 +242,9 @@ class VentanaClientes:
         if any(p["nombre"].lower() == f["nombre"].lower() and p["id"] != self.sel for p in self.datos["perfiles"]):
             messagebox.showwarning("Nombre repetido", f"Ya hay un cliente llamado «{f['nombre']}».", parent=self.v)
             return False
-        if not f["client_id"]:
-            messagebox.showwarning("Faltan datos", "Completá el Client ID.", parent=self.v)
+        faltan = [n for k, n in (("nombre", "Nombre"), ("client_id", "Client ID"), ("region", "Región")) if not f[k]]
+        if faltan:
+            messagebox.showwarning("Faltan datos", "Completá: " + ", ".join(faltan) + ".", parent=self.v)
             return False
         if not f["client_secret"] and not f.get("org"):   # sin organización, Genesys abre la última que usó el navegador
             messagebox.showwarning("Faltan datos", "Completá la Organización: el nombre corto que aparece al final de la "
@@ -285,8 +286,9 @@ class VentanaClientes:
 
     def probar_conexion(self):
         f = self._form()
-        if not f["client_id"]:
-            messagebox.showwarning("Faltan datos", "Completá el Client ID.", parent=self.v)
+        faltan = [n for k, n in (("nombre", "Nombre"), ("client_id", "Client ID"), ("region", "Región")) if not f[k]]
+        if faltan:
+            messagebox.showwarning("Faltan datos", "Completá: " + ", ".join(faltan) + ".", parent=self.v)
             return
         if not f["client_secret"] and not f.get("org"):   # sin organización, Genesys abre la última que usó el navegador
             messagebox.showwarning("Faltan datos", "Completá la Organización: el nombre corto que aparece al final de la "
