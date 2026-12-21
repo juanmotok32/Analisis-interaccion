@@ -95,26 +95,37 @@ class VentanaClientes:
         self.titulo = tk.Label(der, text="", font=("Segoe UI", 14, "bold"), bg=FONDO, fg="#1e1b4b")
         self.titulo.grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 10))
         self.campos = {}
-        for i, (clave, etiqueta) in enumerate((("nombre", "Nombre"), ("client_id", "Client ID"),
-                                               ("client_secret", "Client Secret"), ("region", "Región"),
-                                               ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)"),
-                                               ("org", "Organización (nombre corto en Genesys)"),
-                                               ("proveedor", "SSO de Genesys (vacío si entrás con mail y clave)"),
-                                               ("navegador", "Navegador para entrar")), 1):
-            tk.Label(der, text=etiqueta, bg=FONDO, font=("Segoe UI", 10)).grid(row=i, column=0, sticky="w", pady=5)
+        PRINCIPALES = (("nombre", "Nombre"), ("client_id", "Client ID"), ("region", "Región"),
+                       ("org", "Organización (nombre corto en Genesys)"), ("navegador", "Navegador para entrar"))
+        AVANZADOS = (("client_secret", "Client Secret (solo OAuth Client Credentials)"),
+                     ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)"),
+                     ("proveedor", "SSO de Genesys (vacío si entrás con mail y clave)"))
+        self.filas_avanzadas = []
+        for i, (clave, etiqueta) in enumerate(PRINCIPALES + AVANZADOS, 1):
+            fila = i + (1 if i > len(PRINCIPALES) else 0)      # deja lugar para el botón «Avanzado»
+            lab = tk.Label(der, text=etiqueta, bg=FONDO, font=("Segoe UI", 10))
+            lab.grid(row=fila, column=0, sticky="w", pady=5)
             e = (ttk.Combobox(der, font=("Segoe UI", 10), values=NAVEGADORES, state="readonly") if clave == "navegador"
                  else ttk.Entry(der, font=("Segoe UI", 10), show="•" if clave == "client_secret" else ""))
-            e.grid(row=i, column=1, sticky="ew", pady=5, padx=(10, 0))
+            e.grid(row=fila, column=1, sticky="ew", pady=5, padx=(10, 0))
             self.campos[clave] = e
+            if i > len(PRINCIPALES):
+                self.filas_avanzadas += [lab, e]
         self.ojo = ttk.Button(der, text="👁", width=3, command=self._ver_secret)
-        self.ojo.grid(row=3, column=2, padx=(6, 0))
+        self.ojo.grid(row=len(PRINCIPALES) + 2, column=2, padx=(6, 0))
+        self.filas_avanzadas.append(self.ojo)
+        self.bot_avanzado = tk.Button(der, text="▸ Avanzado", bg=FONDO, fg="#3b3f8f", relief="flat", bd=0, cursor="hand2",
+                                      font=("Segoe UI", 9, "bold"), activebackground=FONDO, command=self._alternar_avanzado)
+        self.bot_avanzado.grid(row=len(PRINCIPALES) + 1, column=0, sticky="w", pady=(8, 2))
+        for w in self.filas_avanzadas:
+            w.grid_remove()
         self.estado = tk.Label(der, text="", bg=FONDO, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=420)
-        self.estado.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(10, 0))
-        tk.Label(der, text="Se guardan solo en esta compu. Con un OAuth «Code Authorization» dejá el Secret vacío: entrás con tu usuario.", bg=FONDO, fg="#8a8fa0",
-                 font=("Segoe UI", 8)).grid(row=10, column=0, columnspan=3, sticky="w", pady=(2, 0))
+        self.estado.grid(row=20, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        tk.Label(der, text="Se guardan solo en esta compu. En «Avanzado» casi nunca hay que tocar nada.", bg=FONDO, fg="#8a8fa0",
+                 font=("Segoe UI", 8)).grid(row=21, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         bot = tk.Frame(der, bg=FONDO)
-        bot.grid(row=11, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        bot.grid(row=22, column=0, columnspan=3, sticky="e", pady=(18, 0))
         ttk.Button(bot, text="Borrar", command=self.borrar).pack(side="left")
         self.b_probar = ttk.Button(bot, text="Probar conexión", command=self.probar_conexion)
         self.b_probar.pack(side="left", padx=(8, 0))
@@ -131,6 +142,12 @@ class VentanaClientes:
             self._mostrar((elegir and por_id(self.datos, elegir)) or activo(self.datos) or self.datos["perfiles"][0])
 
     # ---- helpers
+    def _alternar_avanzado(self, ver=None):
+        ver = not self.filas_avanzadas[0].winfo_ismapped() if ver is None else ver
+        for w in self.filas_avanzadas:
+            w.grid() if ver else w.grid_remove()
+        self.bot_avanzado.config(text=("▾" if ver else "▸") + " Avanzado")
+
     def _form(self):
         return {k: e.get().strip() for k, e in self.campos.items()}
 
@@ -164,6 +181,7 @@ class VentanaClientes:
 
     def _mostrar(self, p):
         self.sel = None if p is self.nuevo else p["id"]
+        self._alternar_avanzado(any(p.get(k) for k in ("client_secret", "client_id_llamar", "proveedor")))
         for k, e in self.campos.items():
             if isinstance(e, ttk.Combobox):
                 e.set(p.get(k) or NAVEGADORES[0])
