@@ -469,13 +469,13 @@ class App:
         webbrowser.open(CARPETA_INFORMES.as_uri())
 
     def pedir_credenciales(self, elegir=None):
-        def probar(cid, secret, region):
+        def probar(cid, secret, region, org="", proveedor=""):
             g = genesys.Genesys(cid, secret, region)
             if secret:
                 g.login()
                 guardar_token(g)
             else:   # OAuth de usuario: entra con el navegador y prueba que el token sirva
-                g.token, _ = LLAMADOR.token_usuario(forzar=True, cfg={"client_id": cid, "region": region})
+                g.token, _ = LLAMADOR.token_usuario(forzar=True, cfg={"client_id": cid, "region": region, "org": org, "proveedor": proveedor})
                 g._http("GET", f"{g.api}/api/v2/users/me")
         perfiles.VentanaClientes(self.root, CONFIG, probar, self.mostrar_cliente, elegir)
 

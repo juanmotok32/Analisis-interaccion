@@ -21,6 +21,8 @@ import genesys
 PUERTO = 8765
 REDIRECT = f"http://localhost:{PUERTO}/callback"
 VENDOR = Path(__file__).resolve().parent / "vendor"
+PROVEEDORES = {"google": "gsuite", "gmail": "gsuite", "gsuite": "gsuite", "microsoft": "adfs", "azure": "adfs", "adfs": "adfs",
+               "okta": "okta", "onelogin": "onelogin", "ping": "ping", "salesforce": "salesforce"}
 
 
 class Llamador:
@@ -243,11 +245,18 @@ class Llamador:
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
         while not self._codigos.empty():
             self._codigos.get_nowait()
-        webbrowser.open(f"https://login.{cfg['region']}/oauth/authorize?" + urllib.parse.urlencode({
-            "client_id": cfg["client_id_llamar"], "response_type": "code", "redirect_uri": REDIRECT,
-            "code_challenge": challenge, "code_challenge_method": "S256",
-            "prompt": "login"}))   # si no, Genesys reusa la sesión del navegador (puede ser de otra organización)
-        self.log("   Entrá con tu usuario de Genesys en el navegador para poder llamar…")
+        params = {"client_id": cfg["client_id_llamar"], "response_type": "code", "redirect_uri": REDIRECT,
+                  "code_challenge": challenge, "code_challenge_method": "S256"}
+        prov = PROVEEDORES.get((cfg.get("proveedor") or "").strip().lower(), (cfg.get("proveedor") or "").strip().lower())
+        if cfg.get("org") and prov:     # SSO (Google, Okta…): directo a esa organización y ese proveedor
+            params.update(org=cfg["org"].strip(), provider=prov)
+        else:                           # sin esto Genesys reusa la sesión del navegador, que puede ser de otra organización
+            params["prompt"] = "login"
+            if cfg.get("org"):
+                params["org"] = cfg["org"].strip()
+        webbrowser.open(f"https://login.{cfg['region']}/oauth/authorize?" + urllib.parse.urlencode(params))
+        self.log(f"   Entrá con tu usuario de Genesys en el navegador (Client ID {cfg['client_id_llamar'][:8]}…"
+                 + (f", organización {cfg['org']}" if cfg.get("org") else "") + ")")
         try:
             codigo = self._codigos.get(timeout=180)
         except queue.Empty:
@@ -260,6 +269,10 @@ class Llamador:
                     cuerpo=urllib.parse.urlencode({"grant_type": "authorization_code", "code": codigo, "redirect_uri": REDIRECT,
                                                    "client_id": cfg["client_id_llamar"], "code_verifier": verifier}))
         g.token = r["access_token"]
+        try:   # para ver enseguida si entró a la organización equivocada
+            self.log(f"   Entraste a la organización: {g._http('GET', f'{g.api}/api/v2/organizations/me').get('name', '?')}", "ok")
+        except genesys.ErrorGenesys:
+            pass
         self._guardar_token(cfg, g.token, time.time() + int(r.get("expires_in") or 3600))
 
     # --------------------------------------------------------------- la llamada

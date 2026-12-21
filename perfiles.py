@@ -96,7 +96,9 @@ class VentanaClientes:
         self.campos = {}
         for i, (clave, etiqueta) in enumerate((("nombre", "Nombre"), ("client_id", "Client ID"),
                                                ("client_secret", "Client Secret"), ("region", "Región"),
-                                               ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)")), 1):
+                                               ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)"),
+                                               ("org", "Organización (nombre corto en Genesys)"),
+                                               ("proveedor", "Entra con (vacío, google, okta, adfs…)")), 1):
             tk.Label(der, text=etiqueta, bg=FONDO, font=("Segoe UI", 10)).grid(row=i, column=0, sticky="w", pady=5)
             e = ttk.Entry(der, font=("Segoe UI", 10), show="•" if clave == "client_secret" else "")
             e.grid(row=i, column=1, sticky="ew", pady=5, padx=(10, 0))
@@ -104,12 +106,12 @@ class VentanaClientes:
         self.ojo = ttk.Button(der, text="👁", width=3, command=self._ver_secret)
         self.ojo.grid(row=3, column=2, padx=(6, 0))
         self.estado = tk.Label(der, text="", bg=FONDO, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=420)
-        self.estado.grid(row=6, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        self.estado.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         tk.Label(der, text="Se guardan solo en esta compu. Con un OAuth «Code Authorization» dejá el Secret vacío: entrás con tu usuario.", bg=FONDO, fg="#8a8fa0",
-                 font=("Segoe UI", 8)).grid(row=7, column=0, columnspan=3, sticky="w", pady=(2, 0))
+                 font=("Segoe UI", 8)).grid(row=9, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         bot = tk.Frame(der, bg=FONDO)
-        bot.grid(row=8, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        bot.grid(row=10, column=0, columnspan=3, sticky="e", pady=(18, 0))
         ttk.Button(bot, text="Borrar", command=self.borrar).pack(side="left")
         self.b_probar = ttk.Button(bot, text="Probar conexión", command=self.probar_conexion)
         self.b_probar.pack(side="left", padx=(8, 0))
@@ -264,7 +266,7 @@ class VentanaClientes:
 
         def trabajo():
             try:
-                self.probar(f["client_id"], f["client_secret"], f["region"] or REGION_DEFECTO)
+                self.probar(f["client_id"], f["client_secret"], f["region"] or REGION_DEFECTO, org=f.get("org", ""), proveedor=f.get("proveedor", ""))
                 ok, msg = True, ""
             except Exception as e:  # cualquier falla se muestra, no rompe la ventana
                 ok, msg = False, str(e).splitlines()[0]
