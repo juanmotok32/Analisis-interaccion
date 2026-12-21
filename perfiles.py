@@ -98,7 +98,7 @@ class VentanaClientes:
                                                ("client_secret", "Client Secret"), ("region", "Región"),
                                                ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)"),
                                                ("org", "Organización (nombre corto en Genesys)"),
-                                               ("proveedor", "Entra con (vacío, google, okta, adfs…)")), 1):
+                                               ("proveedor", "SSO de Genesys (vacío si entrás con mail y clave)")), 1):
             tk.Label(der, text=etiqueta, bg=FONDO, font=("Segoe UI", 10)).grid(row=i, column=0, sticky="w", pady=5)
             e = ttk.Entry(der, font=("Segoe UI", 10), show="•" if clave == "client_secret" else "")
             e.grid(row=i, column=1, sticky="ew", pady=5, padx=(10, 0))

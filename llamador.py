@@ -248,12 +248,13 @@ class Llamador:
         params = {"client_id": cfg["client_id_llamar"], "response_type": "code", "redirect_uri": REDIRECT,
                   "code_challenge": challenge, "code_challenge_method": "S256"}
         prov = PROVEEDORES.get((cfg.get("proveedor") or "").strip().lower(), (cfg.get("proveedor") or "").strip().lower())
-        if cfg.get("org") and prov:     # SSO (Google, Okta…): directo a esa organización y ese proveedor
-            params.update(org=cfg["org"].strip(), provider=prov)
-        else:                           # sin esto Genesys reusa la sesión del navegador, que puede ser de otra organización
+        org = (cfg.get("org") or "").strip()
+        if org and prov:     # SSO configurado en Genesys (Google, Okta…): directo a ese proveedor
+            params.update(org=org, provider=prov)
+        else:                # sin esto Genesys reusa la sesión o la organización que recuerda el navegador
             params["prompt"] = "login"
-            if cfg.get("org"):
-                params["org"] = cfg["org"].strip()
+            if org:          # login_hint=<organización>: abre el login de esa organización
+                params["login_hint"] = org
         webbrowser.open(f"https://login.{cfg['region']}/oauth/authorize?" + urllib.parse.urlencode(params))
         self.log(f"   Entrá con tu usuario de Genesys en el navegador (Client ID {cfg['client_id_llamar'][:8]}…"
                  + (f", organización {cfg['org']}" if cfg.get("org") else "") + ")")
