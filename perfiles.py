@@ -221,6 +221,10 @@ class VentanaClientes:
         if not f["client_id"]:
             messagebox.showwarning("Faltan datos", "Completá el Client ID.", parent=self.v)
             return False
+        if not f["client_secret"] and not f.get("org"):   # sin organización, Genesys abre la última que usó el navegador
+            messagebox.showwarning("Faltan datos", "Completá la Organización: el nombre corto que aparece al final de la "
+                                   "dirección cuando entrás a esa organización en Genesys (…/org/ike-argentina).", parent=self.v)
+            return False
         f["region"] = f["region"] or REGION_DEFECTO
         if self.sel is None:
             p = {**self.nuevo, **f}
@@ -259,6 +263,10 @@ class VentanaClientes:
         f = self._form()
         if not f["client_id"]:
             messagebox.showwarning("Faltan datos", "Completá el Client ID.", parent=self.v)
+            return
+        if not f["client_secret"] and not f.get("org"):   # sin organización, Genesys abre la última que usó el navegador
+            messagebox.showwarning("Faltan datos", "Completá la Organización: el nombre corto que aparece al final de la "
+                                   "dirección cuando entrás a esa organización en Genesys (…/org/ike-argentina).", parent=self.v)
             return
         self.b_probar.state(["disabled"])
         self.estado.config(text="Probando la conexión con Genesys…", fg="#4338ca")
