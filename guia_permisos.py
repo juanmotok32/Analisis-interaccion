@@ -21,7 +21,8 @@ COMUN = """1. OAuth (Admin > IT and Integrations > OAuth > Add Client)
    • Client Secret: VACÍO
    • Región: sae1.pure.cloud (o la del cliente)
    • Client ID para llamar: vacío
-   • Probar conexión (entrás con tu usuario en el navegador) > Guardar > ✓ Usar este cliente
+   • Probar conexión: en el navegador entrás con tu usuario y elegís la organización
+     (si no aparece: «More login options») > Guardar > ✓ Usar este cliente
 {extra}
 Si algo da 403, la consola dice qué permiso falta: agregalo al rol."""
 
@@ -35,13 +36,16 @@ GUIAS = {
    • Analytics > Conversation Detail > View
    • Recording > Recording > View   (para escuchar la grabación)
    • Conversation > Communication > View
-   • Conversation > Call > Add   (para «Repetir llamada»)""",
+   • Conversation > Call > Add   (para llamar desde 📞 Llamadas)""",
         divisiones="las de los flujos IVR y sus colas (o Select All)",
         ejemplo="Personal",
         extra="""
-4. Para «Repetir llamada» y escuchar en el informe
+4. Para llamar desde el informe (botón 📞 Llamadas > Llamar)
+   • El analizador tiene que estar abierto.
    • Tu usuario tiene que tener un teléfono WebRTC (Calls > ⚙ > Phone = WebRTC phone).
-   • La primera vez Edge pide el micrófono: aceptalo.
+   • La primera vez Edge pide el micrófono: aceptalo. Cerrá las pestañas de Genesys
+     mientras llamás, así la llamada se escucha en el informe.
+   • «Llamar desde (ANI)» es opcional: vacío sale con el número de Genesys.
 """),
     "mensajeria": COMUN.format(
         scopes="conversations, users:readonly, analytics:readonly, architect:readonly,\n     recordings:readonly",
@@ -49,14 +53,15 @@ GUIAS = {
    • Architect > flowInstance > Search y View
    • Architect > flowInstanceExecutionData > View
    • Analytics > Conversation Detail > View   (datos de la conversación y del bot)
-   • Recording > Recording > View   (la transcripción del chat sale de acá)
+   • Recording > Recording > View   (la transcripción, si la organización graba los chats)
+   • Conversation > Message > View   (si no se graban: la charla sale de los mensajes)
    • Conversation > Communication > View""",
         divisiones="las de los flujos de mensajes y las colas de WhatsApp (o Select All)",
         ejemplo="Hospital Británico",
         extra="""
 4. Qué vas a ver: la conversación (cliente / bot / agente), el «Recorrido del bot»
-   (datos IVR-REPORT que guarda el bot) y los flujos: el Inbound Message Flow (InWA…)
-   y el bot. No hace falta teléfono ni micrófono.
+   (si el bot guarda datos IVR-REPORT) y los flujos. En «Este flujo», la charla y las
+   opciones del bot de cada etapa. No hace falta teléfono ni micrófono.
 """),
 }
 
