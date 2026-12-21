@@ -25,15 +25,20 @@ PROVEEDORES = {"google": "gsuite", "gmail": "gsuite", "gsuite": "gsuite", "micro
                "okta": "okta", "onelogin": "onelogin", "ping": "ping", "salesforce": "salesforce"}
 
 
-def abrir_en_chrome(url):
-    """El login se abre en Google Chrome si está instalado; si no, en el navegador predeterminado."""
+RUTAS = {"Chrome": ("Google/Chrome/Application/chrome.exe",), "Edge": ("Microsoft/Edge/Application/msedge.exe",),
+         "Firefox": ("Mozilla Firefox/firefox.exe",)}
+
+
+def abrir_login(url, navegador=""):
+    """Abre el login en el navegador elegido en el cliente (Chrome si no se eligió); si no está instalado, el predeterminado."""
     import os
-    for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
-        exe = Path(base or "-") / "Google" / "Chrome" / "Application" / "chrome.exe"
-        if base and exe.is_file():
-            webbrowser.register("chrome-analizador", None, webbrowser.BackgroundBrowser(str(exe)))
-            if webbrowser.get("chrome-analizador").open(url):
-                return
+    for rel in RUTAS.get(navegador or "Chrome", ()):
+        for base in (os.environ.get("PROGRAMFILES"), os.environ.get("PROGRAMFILES(X86)"), os.environ.get("LOCALAPPDATA")):
+            exe = Path(base or "-") / rel
+            if base and exe.is_file():
+                webbrowser.register("login-analizador", None, webbrowser.BackgroundBrowser(str(exe)))
+                if webbrowser.get("login-analizador").open(url):
+                    return
     webbrowser.open(url)
 
 
@@ -267,7 +272,7 @@ class Llamador:
             params["prompt"] = "login"
             if org:          # login_hint=<organización>: abre el login de esa organización
                 params["login_hint"] = org
-        abrir_en_chrome(f"https://login.{cfg['region']}/oauth/authorize?" + urllib.parse.urlencode(params))
+        abrir_login(f"https://login.{cfg['region']}/oauth/authorize?" + urllib.parse.urlencode(params), cfg.get("navegador", ""))
         self.log(f"   Entrá con tu usuario de Genesys en el navegador (Client ID {cfg['client_id_llamar'][:8]}…"
                  + (f", organización {cfg['org']}" if cfg.get("org") else "") + ")")
         try:

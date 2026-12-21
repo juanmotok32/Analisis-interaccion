@@ -11,6 +11,7 @@ from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+NAVEGADORES = ["Chrome", "Edge", "Firefox", "Predeterminado de Windows"]
 REGION_DEFECTO = "sae1.pure.cloud"
 FONDO = "#f4f5f9"
 VIOLETA = "#3b2470"
@@ -98,20 +99,22 @@ class VentanaClientes:
                                                ("client_secret", "Client Secret"), ("region", "Región"),
                                                ("client_id_llamar", "Client ID para llamar (solo si usás 2 OAuth)"),
                                                ("org", "Organización (nombre corto en Genesys)"),
-                                               ("proveedor", "SSO de Genesys (vacío si entrás con mail y clave)")), 1):
+                                               ("proveedor", "SSO de Genesys (vacío si entrás con mail y clave)"),
+                                               ("navegador", "Navegador para entrar")), 1):
             tk.Label(der, text=etiqueta, bg=FONDO, font=("Segoe UI", 10)).grid(row=i, column=0, sticky="w", pady=5)
-            e = ttk.Entry(der, font=("Segoe UI", 10), show="•" if clave == "client_secret" else "")
+            e = (ttk.Combobox(der, font=("Segoe UI", 10), values=NAVEGADORES, state="readonly") if clave == "navegador"
+                 else ttk.Entry(der, font=("Segoe UI", 10), show="•" if clave == "client_secret" else ""))
             e.grid(row=i, column=1, sticky="ew", pady=5, padx=(10, 0))
             self.campos[clave] = e
         self.ojo = ttk.Button(der, text="👁", width=3, command=self._ver_secret)
         self.ojo.grid(row=3, column=2, padx=(6, 0))
         self.estado = tk.Label(der, text="", bg=FONDO, font=("Segoe UI", 9), anchor="w", justify="left", wraplength=420)
-        self.estado.grid(row=8, column=0, columnspan=3, sticky="ew", pady=(10, 0))
+        self.estado.grid(row=9, column=0, columnspan=3, sticky="ew", pady=(10, 0))
         tk.Label(der, text="Se guardan solo en esta compu. Con un OAuth «Code Authorization» dejá el Secret vacío: entrás con tu usuario.", bg=FONDO, fg="#8a8fa0",
-                 font=("Segoe UI", 8)).grid(row=9, column=0, columnspan=3, sticky="w", pady=(2, 0))
+                 font=("Segoe UI", 8)).grid(row=10, column=0, columnspan=3, sticky="w", pady=(2, 0))
 
         bot = tk.Frame(der, bg=FONDO)
-        bot.grid(row=10, column=0, columnspan=3, sticky="e", pady=(18, 0))
+        bot.grid(row=11, column=0, columnspan=3, sticky="e", pady=(18, 0))
         ttk.Button(bot, text="Borrar", command=self.borrar).pack(side="left")
         self.b_probar = ttk.Button(bot, text="Probar conexión", command=self.probar_conexion)
         self.b_probar.pack(side="left", padx=(8, 0))
@@ -141,7 +144,7 @@ class VentanaClientes:
         f = self._form()
         if self.sel is None:
             return any(f[k] for k in ("nombre", "client_id", "client_secret"))
-        return any(f[k] != (p.get(k) or "") for k in f)
+        return any(f[k] != (p.get(k) or (NAVEGADORES[0] if k == "navegador" else "")) for k in f)
 
     def _refrescar_lista(self):
         self.lista.delete(0, "end")
@@ -162,6 +165,9 @@ class VentanaClientes:
     def _mostrar(self, p):
         self.sel = None if p is self.nuevo else p["id"]
         for k, e in self.campos.items():
+            if isinstance(e, ttk.Combobox):
+                e.set(p.get(k) or NAVEGADORES[0])
+                continue
             e.delete(0, "end")
             e.insert(0, p.get(k) or (REGION_DEFECTO if k == "region" else ""))
         self.campos["client_secret"].config(show="•")
@@ -274,7 +280,7 @@ class VentanaClientes:
 
         def trabajo():
             try:
-                self.probar(f["client_id"], f["client_secret"], f["region"] or REGION_DEFECTO, org=f.get("org", ""), proveedor=f.get("proveedor", ""))
+                self.probar(f["client_id"], f["client_secret"], f["region"] or REGION_DEFECTO, org=f.get("org", ""), proveedor=f.get("proveedor", ""), navegador=f.get("navegador", ""))
                 ok, msg = True, ""
             except Exception as e:  # cualquier falla se muestra, no rompe la ventana
                 ok, msg = False, str(e).splitlines()[0]
