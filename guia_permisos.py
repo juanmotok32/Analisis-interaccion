@@ -65,6 +65,25 @@ GUIAS = {
 """),
 }
 
+GUIAS["ambos"] = COMUN.format(
+    scopes="conversations, users:readonly, analytics:readonly, architect:readonly,\n     recordings:readonly, authorization:readonly, organizations:readonly, notifications,\n     stations:readonly (si aparece)",
+    permisos="""   • Architect > Flow > View
+   • Architect > flowInstance > Search y View
+   • Architect > flowInstanceExecutionData > View
+   • Architect > User Prompt > View  y  System Prompt > View   (textos de los audios)
+   • Analytics > Conversation Detail > View
+   • Recording > Recording > View   (grabación de llamadas y transcripción de chats)
+   • Conversation > Message > View   (chats que no se graban)
+   • Conversation > Communication > View
+   • Conversation > Call > Add   (para llamar desde 📞 Llamadas)""",
+    divisiones="las de los flujos IVR, los de mensajes y todas sus colas (o Select All)",
+    ejemplo="Personal",
+    extra="""
+4. Para llamar desde el informe (llamadas): analizador abierto, teléfono WebRTC en tu
+   usuario y aceptar el micrófono la primera vez. Para WhatsApp no hace falta nada más.
+   Un solo OAuth y un solo cliente en el analizador sirven para los dos tipos.
+""")
+
 
 def abrir(padre):
     v = tk.Toplevel(padre)
@@ -86,12 +105,12 @@ def abrir(padre):
         txt.insert("1.0", GUIAS[clave])
         txt.config(state="disabled")
 
-    for clave, texto in (("inbound", "📞  Inbound (llamadas)"), ("mensajeria", "💬  Mensajería (WhatsApp)")):
+    for clave, texto in (("inbound", "📞  Inbound (llamadas)"), ("mensajeria", "💬  Mensajería (WhatsApp)"), ("ambos", "📞💬  Las dos")):
         botones[clave] = tk.Button(fila, text=texto, font=("Segoe UI", 10, "bold"), relief="flat", padx=16, pady=7,
                                    cursor="hand2", command=lambda c=clave: mostrar(c))
         botones[clave].pack(side="left", padx=(0, 10))
     for b in botones.values():
         b.config(bg="#e9ecf1", fg="#1f2633")
-    txt.insert("1.0", "Elegí Inbound o Mensajería para ver cómo crear el OAuth y qué permisos necesita tu usuario.")
+    txt.insert("1.0", "Elegí Inbound, Mensajería o Las dos para ver cómo crear el OAuth y qué permisos necesita tu usuario.")
     txt.config(state="disabled")
     v.focus_set()
