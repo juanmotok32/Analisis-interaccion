@@ -11,6 +11,8 @@ from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+import genesys
+
 NAVEGADORES = ["Chrome", "Edge", "Firefox", "Predeterminado de Windows"]
 REGION_DEFECTO = "sae1.pure.cloud"
 FONDO = "#f4f5f9"
@@ -57,8 +59,8 @@ def por_id(datos, pid):
 class VentanaClientes:
     """Lista de clientes a la izquierda; datos del elegido a la derecha."""
 
-    def __init__(self, root, ruta, probar, al_cambiar, elegir=None):
-        self.ruta, self.probar, self.al_cambiar = ruta, probar, al_cambiar
+    def __init__(self, root, ruta, probar, al_cambiar, cancelar, elegir=None):
+        self.ruta, self.probar, self.al_cambiar, self.cancelar = ruta, probar, al_cambiar, cancelar
         self.datos = leer(ruta)
         self.sel = None          # id del perfil que se está viendo (None = uno nuevo sin guardar)
         self.nuevo = None        # perfil nuevo todavía no guardado
@@ -294,6 +296,7 @@ class VentanaClientes:
             messagebox.showwarning("Faltan datos", "Completá la Organización: el nombre corto que aparece al final de la "
                                    "dirección cuando entrás a esa organización en Genesys (…/org/ike-argentina).", parent=self.v)
             return
+        self.cancelar()
         self.b_probar.state(["disabled"])
         self.estado.config(text="Probando la conexión con Genesys…", fg="#4338ca")
         pid = self.sel
@@ -302,6 +305,8 @@ class VentanaClientes:
             try:
                 self.probar(f["client_id"], f["client_secret"], f["region"] or REGION_DEFECTO, org=f.get("org", ""), proveedor=f.get("proveedor", ""), navegador=f.get("navegador", ""))
                 ok, msg = True, ""
+            except genesys.Cancelado:   # tocó «Usar este cliente» sin esperar la prueba: la ventana ya se cerró
+                return
             except Exception as e:  # cualquier falla se muestra, no rompe la ventana
                 ok, msg = False, str(e).splitlines()[0]
             self.v.after(0, lambda: fin(ok, msg))
@@ -323,6 +328,7 @@ class VentanaClientes:
     def usar(self):
         if (self.sel is None or self._sucio()) and not self.guardar():
             return
+        self.cancelar()
         self.datos["activo"] = self.sel
         guardar(self.ruta, self.datos)
         self.al_cambiar()

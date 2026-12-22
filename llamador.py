@@ -110,7 +110,8 @@ class Llamador:
                 u = urllib.parse.urlparse(self.path)
                 if u.path == "/callback":
                     q = urllib.parse.parse_qs(u.query)
-                    dueño._codigos.put((q.get("code") or [""])[0] or ("error:" + (q.get("error_description") or q.get("error") or ["?"])[0]))
+                    dueño._codigos.put(((q.get("state") or [""])[0],
+                                        (q.get("code") or [""])[0] or ("error:" + (q.get("error_description") or q.get("error") or ["?"])[0])))
                     return self._resp(200, "<meta charset=utf-8><link rel=icon href='/favicon.ico?v=2'><title>Analizador de conversaciones</title>"
                                            "<body style='font:16px sans-serif;padding:40px'>"
                                            "Listo, ya podés cerrar esta pestaña y volver al informe.", "text/html")
@@ -246,24 +247,28 @@ class Llamador:
     def token_valido(self, cfg=None):
         return bool(self._token_guardado(self._cfg(cfg)))
 
-    def token_usuario(self, forzar=False, cfg=None):
-        """Token del usuario (entra con el navegador si hace falta). Un solo login a la vez."""
+    def token_usuario(self, forzar=False, cfg=None, corte=None):
+        """Token del usuario (entra con el navegador si hace falta). Un solo login a la vez.
+        corte: threading.Event que, al activarse, deja de esperar el login."""
         cfg = self._cfg(cfg)
         with self._login_lock:
             token = None if forzar else self._token_guardado(cfg)
             if not token:
                 g = genesys.Genesys(cfg["client_id_llamar"], "", cfg["region"], log=self.log)
-                self._login(cfg, g)
+                self._login(cfg, g, corte)
                 token = g.token
         return token, cfg["region"]
 
-    def _login(self, cfg, g):
+    def _login(self, cfg, g, corte=None):
+        if corte and corte.is_set():        # se canceló mientras esperaba que terminara otro login
+            raise genesys.Cancelado()
+        estado = secrets.token_urlsafe(16)  # distingue este login de una pestaña vieja que quedó abierta
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
         while not self._codigos.empty():
             self._codigos.get_nowait()
         params = {"client_id": cfg["client_id_llamar"], "response_type": "code", "redirect_uri": REDIRECT,
-                  "code_challenge": challenge, "code_challenge_method": "S256"}
+                  "code_challenge": challenge, "code_challenge_method": "S256", "state": estado}
         prov = PROVEEDORES.get((cfg.get("proveedor") or "").strip().lower(), (cfg.get("proveedor") or "").strip().lower())
         org = (cfg.get("org") or "").strip()
         if org and prov:     # SSO configurado en Genesys (Google, Okta…): directo a ese proveedor
@@ -275,10 +280,18 @@ class Llamador:
         abrir_login(f"https://login.{cfg['region']}/oauth/authorize?" + urllib.parse.urlencode(params), cfg.get("navegador", ""))
         self.log(f"   Entrá con tu usuario de Genesys en el navegador (Client ID {cfg['client_id_llamar'][:8]}…"
                  + (f", organización {cfg['org']}" if cfg.get("org") else "") + ")")
-        try:
-            codigo = self._codigos.get(timeout=180)
-        except queue.Empty:
-            raise genesys.ErrorGenesys("No llegó el login de Genesys en 3 minutos.")
+        codigo, limite = None, time.time() + 180
+        while codigo is None:
+            if corte and corte.is_set():
+                raise genesys.Cancelado()
+            if time.time() > limite:
+                raise genesys.ErrorGenesys("No llegó el login de Genesys en 3 minutos.")
+            try:
+                de, recibido = self._codigos.get(timeout=0.3)
+            except queue.Empty:
+                continue
+            if de in (estado, ""):
+                codigo = recibido
         if not codigo or codigo.startswith("error:"):
             raise genesys.ErrorGenesys("Genesys no dejó entrar: " + codigo[6:] + ". Revisá que el OAuth client sea "
                                        f"«Code Authorization» con la redirect URI {REDIRECT}.")

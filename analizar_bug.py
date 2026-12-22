@@ -66,7 +66,7 @@ def leer_config():
 
 
 # ------------------------------------------------------------ análisis
-def analizar(link, cfg, avisar, log):
+def analizar(link, cfg, avisar, log, corte=None):
     T = {"inicio": time.time()}
     conv = genesys.extraer_conversation_id(link)
     log(f"ConversationId: {conv}", "ok")
@@ -79,7 +79,7 @@ def analizar(link, cfg, avisar, log):
         if con_usuario:
             if not LLAMADOR.token_valido(cfg) or forzar:
                 avisar("Entrá con tu usuario de Genesys en el navegador…")
-            g.token, _ = LLAMADOR.token_usuario(forzar=forzar, cfg=cfg)
+            g.token, _ = LLAMADOR.token_usuario(forzar=forzar, cfg=cfg, corte=corte)
         else:
             g.login(); guardar_token(g)
 
@@ -333,6 +333,7 @@ def _seguro(texto):
 # ------------------------------------------------------------------- UI
 class App:
     def __init__(self, root):
+        self.corte = threading.Event()   # se activa para cortar el análisis en curso
         self.root = root
         root.title("Analizador de conversaciones · Genesys")
         alto = min(820, root.winfo_screenheight() - 100)   # que no quede debajo de la barra de tareas en pantallas chicas
@@ -475,9 +476,9 @@ class App:
                 g.login()
                 guardar_token(g)
             else:   # OAuth de usuario: entra con el navegador y prueba que el token sirva
-                g.token, _ = LLAMADOR.token_usuario(forzar=True, cfg={"client_id": cid, "region": region, "org": org, "proveedor": proveedor, "navegador": navegador})
+                g.token, _ = LLAMADOR.token_usuario(forzar=True, cfg={"client_id": cid, "region": region, "org": org, "proveedor": proveedor, "navegador": navegador}, corte=self.corte)
                 g._http("GET", f"{g.api}/api/v2/users/me")
-        perfiles.VentanaClientes(self.root, CONFIG, probar, self.mostrar_cliente, elegir)
+        perfiles.VentanaClientes(self.root, CONFIG, probar, self.mostrar_cliente, self.cancelar, elegir)
 
     # ---- historial
     def cargar_historial(self):
@@ -531,10 +532,6 @@ class App:
             quitar_historial(h["conv"])
             self.cargar_historial()
 
-    def avisar(self, texto):
-        self.root.after(0, lambda: self.estado.config(text=texto))
-        self.log(texto, "titulo")
-
     def log(self, texto, tipo=""):
         def escribir():
             self.consola.configure(state="normal")
@@ -582,21 +579,43 @@ class App:
         self.boton.state(["disabled"])
         self.barra.pack(fill="x", pady=(0, 6), before=self.estado)
         self.barra.start(12)
-        threading.Thread(target=self._trabajar, args=(lista, cfg), daemon=True).start()
+        self.corte = threading.Event()
+        threading.Thread(target=self._trabajar, args=(lista, cfg, self.corte), daemon=True).start()
 
-    def _trabajar(self, lista, cfg):
+    def cancelar(self):
+        """Corta el análisis (o la prueba de conexión) en curso y deja todo listo para otro. Desde el hilo de la ventana."""
+        self.corte.set()
+        self.corte = threading.Event()
+        if self.boton.instate(["disabled"]):
+            self._terminar()
+            self.estado.config(text="Análisis cancelado")
+            self.log("Análisis cancelado.", "titulo")
+
+    def _trabajar(self, lista, cfg, corte):
+        def log(texto, tipo=""):      # todo lo que hace el análisis pasa por acá: es donde se corta
+            if corte.is_set():
+                raise genesys.Cancelado()
+            self.log(texto, tipo)
+
+        def al_final(hacer):          # si se canceló justo al terminar, no abre nada
+            self.root.after(0, lambda: corte.is_set() or hacer())
+
         n, fallas, ultimo = len(lista), [], None
         if n > 1:
             self.log(f"Se van a analizar {n} conversaciones, una detrás de otra.", "titulo")
         for i, (conv, link) in enumerate(lista, 1):
             pre = f"[{i}/{n}] " if n > 1 else ""
-            aviso = (lambda t, pre=pre: self.avisar(pre + t))
+            def aviso(t, pre=pre):
+                log(pre + t, "titulo")
+                self.root.after(0, lambda: corte.is_set() or self.estado.config(text=pre + t))
             try:
-                self.log("─" * 60, "hora")
-                archivo = analizar(link, cfg, aviso, self.log)
+                log("─" * 60, "hora")
+                archivo = analizar(link, cfg, aviso, log, corte)
                 ultimo = archivo
                 if n > 1:   # cada informe se abre apenas está listo
-                    self.root.after(0, lambda a=archivo: (self.cargar_historial(), webbrowser.open(a.as_uri())))
+                    al_final(lambda a=archivo: (self.cargar_historial(), webbrowser.open(a.as_uri())))
+            except genesys.Cancelado:
+                return
             except genesys.ErrorGenesys as e:
                 fallas.append((conv, str(e)))
                 self.log(f"ERROR en {conv}: {e}", "err")
@@ -607,9 +626,9 @@ class App:
                 fallas.append((conv, "error inesperado (quedó en informes/ultimo_error.txt)"))
         if n == 1:
             if fallas:
-                self.root.after(0, lambda: self._fallo(fallas[0][1]))
+                al_final(lambda: self._fallo(fallas[0][1]))
             else:
-                self.root.after(0, lambda: self._listo(ultimo))
+                al_final(lambda: self._listo(ultimo))
             return
         def fin():
             self._terminar()
@@ -621,7 +640,7 @@ class App:
                 messagebox.showwarning("Algunas no se pudieron analizar",
                                        f"Se analizaron {ok} de {n}.\n\nNo se pudieron:\n" +
                                        "\n".join(f"• {c[:8]}…: {m.splitlines()[0]}" for c, m in fallas))
-        self.root.after(0, fin)
+        al_final(fin)
 
     def _terminar(self):
         self.barra.stop()

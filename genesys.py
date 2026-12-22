@@ -15,6 +15,10 @@ import urllib.request
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
 
 
+class Cancelado(Exception):
+    """El usuario cortó el análisis. No es ErrorGenesys a propósito: así nadie lo toma como una falla y sigue."""
+
+
 class ErrorGenesys(Exception):
     """Error con un mensaje entendible para el usuario."""
     codigo = None
